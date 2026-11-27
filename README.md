@@ -10,14 +10,13 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 <img src="https://img.shields.io/badge/XGBoost%20%7C%20LightGBM-Boosting-2E7D32?style=flat-square" alt="XGBoost and LightGBM" />
 <img src="https://img.shields.io/badge/SHAP-Explainability-8E44AD?style=flat-square" alt="SHAP" />
 
-| **30 of 111 features** | **0.09 → 0.98** | **4 failure modes** | **~1 day** |
+| **+6–13%** | **+22%** | **bad blocks +0.23** | **~1 day** |
 |:---:|:---:|:---:|:---:|
-| four-vote selection keeps the<br />ranking quality of all 111 features | one alarmed drive's score,<br />split into SMART factor scores | found by clustering SHAP vectors<br />in one TLC drive model | real warning time from SMART,<br />not the 30 days the label suggests |
+| PR-AUC gain from combining the<br />four votes vs any single vote | gain vs 30 random features<br />(95% intervals above zero) | SHAP factor score on caught failing<br />drives; ~0 on missed and healthy | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week3/figures/shap_drive_MB1_1991.png" alt="SHAP split of drive 1991's fail score on 14 Nov 2019: from the average 0.09 to 0.98, driven by unused reserved blocks, runtime bad blocks and reallocated sectors; the drive failed the next day" width="820" />
+<img src="reports/week2/figures/wefr_gain_MB1.png" alt="Change in PR-AUC from using the four votes: +22% vs 30 random features, +13% vs XGBoost gain only, +12% vs Spearman only, +10% vs Pearson only, +6% vs RF importance only, -2% vs all 111 features (no clear difference)" width="860" />
 
-<sub>Drive 1991 was alarmed on 14 Nov 2019 and failed the next day. SHAP splits its score into one contribution per SMART factor: spare blocks being used up, new bad blocks and reallocated sectors explain most of the jump from 0.09 to 0.98.</sub>
-
+<img src="reports/week3/figures/shap_factors_MB1.png" alt="SHAP factor scores on MB1: reallocated sectors +0.23, runtime bad blocks +0.23 and unused reserved blocks +0.19 on caught failing drives, about zero on missed failing drives and healthy drives; runtime bad blocks is the main reason for 67% of caught drives" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
 
 </div>
@@ -26,36 +25,51 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 
 The Alibaba release is a dataset with a paper, not a code base. Everything here — pipeline, evaluation and the four analyses below — was built and measured in this project. Headline reproduction: **73% precision / 32% recall on drive model MB1** (paper: 75% / 34%).
 
-### 1. The four votes, tested instead of assumed
+### 1. How much the four votes improve performance
 
-The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. Does that help? Same protocol for every row (MB1, Sep–Nov 2019, retrained each month, threshold from validation only); only the feature set changes.
+The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. To measure what that buys, the same Random Forest was trained with seven feature sets on the same time split (MB1, Sep–Nov 2019, retrained each month); only the feature set changes. The change in PR-AUC (how well scores rank failing drives above healthy ones) has a 95% interval from 300 bootstrap resamples of drives, paired so every feature set is scored on the same drives.
 
-<p align="center"><img src="reports/week2/figures/wefr_ablation_MB1.png" alt="PR-AUC by feature set on MB1: all 111 features 0.064, four votes combined top 30 0.063, RF importance only 0.058, XGBoost gain only 0.056, Pearson only 0.056, Spearman only 0.055, random 30 features 0.051" width="100%" /></p>
+| Four votes compared with… | PR-AUC of that set | **Change from using the four votes** | 95% interval | Verdict |
+|---|:---:|:---:|:---:|---|
+| 30 random features (mean of 3 draws) | 0.049 | **+22%** | +3% to +47% | better |
+| XGBoost gain vote only | 0.053 | **+13%** | +5% to +22% | better |
+| Spearman vote only | 0.053 | **+12%** | +6% to +27% | better |
+| Pearson vote only | 0.054 | **+10%** | +3% to +17% | better |
+| RF importance vote only | 0.056 | **+6%** | +0.5% to +14% | better |
+| All 111 features, no selection | 0.061 | −2% | −11% to +12% | no clear difference |
 
-| Feature set (MB1) | Features | **PR-AUC** (ranking quality, no threshold) | Precision / recall at the validation threshold |
-|---|:---:|:---:|:---:|
-| All features, no selection | 111 | 0.064 | 85% / 33% |
-| **WEFR top 30 (four votes)** | **30** | **0.063** | 82% / 32% |
-| Single vote: XGBoost gain | 30 | 0.056 | 91% / 31% |
-| Single vote: RF importance | 30 | 0.058 | 86% / 27% |
-| Single vote: Pearson | 30 | 0.056 | 77% / 33% |
-| Single vote: Spearman | 30 | 0.055 | 70% / 33% |
-| Random 30 (mean of 3 draws) | 30 | 0.051 | 76% / 31% |
+Four votes combined: PR-AUC 0.060 with 30 features.
 
-What it shows:
+- **Combining the votes is worth 6–13% over any one of them**, and every interval is above zero: each method sees the data differently (Pearson only linear relations and is sensitive to the huge outliers SMART counters have; Spearman only order; the tree methods interactions), so their agreement is a more reliable signal than any one of them.
+- **Against using every feature there is no measurable gain** — the four votes keep the same ranking quality with 30 of 111 features, which makes the model smaller and every explanation shorter.
+- At a fixed alarm threshold the differences are smaller than the noise: apart from RF-only (140), every set catches 160–167 of the 512 failing drive-months.
 
-- **The four votes do not raise performance; they keep it with a quarter of the features.** All 111 features and the WEFR top 30 rank failing drives equally well (PR-AUC 0.064 vs 0.063). Fewer features means a faster, simpler model and shorter explanations.
-- **Combining the votes beats any single vote** on ranking quality (0.063 vs 0.055–0.058), and every method beats a random 30 (0.051): the votes pick real signal.
-- **Precision at one threshold is noisy.** XGBoost-only reaches 91% here, but apart from RF-only (140) every row catches 160–167 of the 512 failing drive-months; precision gaps of a few points at one threshold are within noise.
+Reproduce: `python -m src.experiment_wefr --models MB1 && python -m src.experiment_wefr_ci --model MB1` → [experiment_wefr.csv](reports/week2/experiment_wefr.csv), [experiment_wefr_ci.csv](reports/week2/experiment_wefr_ci.csv).
 
-Reproduce: `python -m src.experiment_wefr --models MB1` → [reports/week2/experiment_wefr.csv](reports/week2/experiment_wefr.csv). (Sampled evaluation with held-out healthy drives, as in Week 2; the whole-fleet numbers are for the WEFR model only.)
+### 2. How SHAP explains the result and scores each factor
 
-### 2. SHAP: a score for every factor, for every alarmed drive
+A Random Forest gives one number per drive. SHAP splits that number exactly into one contribution per feature: *score = average drive + Σ factor contributions*. Summing the raw, normalised and trend features of each SMART attribute (allowed, because SHAP is additive) gives every factor a **score** for every drive. Feature importance from the trees (MDI) only says what matters on average; SHAP says what matters *for this drive, today*, and in which direction.
 
-A Random Forest gives one number per drive. SHAP splits that number exactly into contributions, one per feature: *score = average drive + Σ factor contributions* (for drive 1991: 0.091 + 0.889 = 0.980, the model's own score). So each alarm comes with its reasons, in SMART terms an engineer can check — every alarm in the monthly report lists its top three. Feature importance from the trees (MDI) only says what matters on average; SHAP says what matters *for this drive, today*, and in which direction.
+**Across all drives** (chart at the top): every MB1 failing drive in Sep–Nov 2019, on its highest-score day, explained by that month's saved model.
 
-Reproduce: `python -m src.figure_drive_shap --model MB1 --month 2019-11 --disk 1991 --day 2019-11-14` (uses the saved November model; nothing is retrained).
+| SMART factor | Score on **caught** failing drives (167) | on **missed** failing drives (345) | on healthy drives | Main reason for caught drives |
+|---|:---:|:---:|:---:|:---:|
+| Reallocated sectors (5) | **+0.23** | −0.00 | −0.01 | 32% |
+| Runtime bad blocks (183) | **+0.23** | −0.01 | −0.01 | 67% |
+| Unused reserved blocks (180) | **+0.19** | −0.01 | −0.01 | — |
+| Power-on hours (9) | +0.04 | +0.03 | +0.02 | — |
+| Data written (241), wear-range delta (177) | +0.03 | +0.02–0.03 | ~0 | 1% |
 
+- **What the model looks at:** an alarm is raised when NAND blocks start failing — new bad blocks, reallocated sectors and spare blocks being used up push the score by about +0.2 each. For 99% of caught drives the main reason is one of the first two.
+- **Why drives are missed:** on missed failing drives those factors are silent (≈ 0, like healthy drives); only weak age and wear factors push. SHAP shows the misses are not a model error — those drives look healthy to SMART.
+
+**For one drive** — drive 1991, alarmed on 14 Nov 2019, failed the next day:
+
+<p align="center"><img src="reports/week3/figures/shap_drive_MB1_1991.png" alt="SHAP split of drive 1991's fail score on 14 Nov 2019: from the average 0.09 to 0.98; runtime bad blocks +0.30, reallocated sectors +0.25, unused reserved blocks +0.21, wear-range delta +0.05, data written +0.04, others +0.05" width="100%" /></p>
+
+Every alarm in the monthly report lists its top three factors the same way, so an engineer can check them against the drive's own counters.
+
+Reproduce: `python -m src.shap_factors --model MB1` → [shap_factors_MB1.csv](reports/week3/shap_factors_MB1.csv) (one row per factor); each failing drive's top three factors go to `reports/week3/shap_drives_MB1.csv` (local only: it lists drive IDs); one drive: `python -m src.figure_drive_shap`. Both use the saved monthly models; nothing is retrained.
 ### 3. SHAP failure modes: drives that fail for the same reason have similar factor scores
 
 For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.
@@ -170,6 +184,8 @@ src/
   experiment*.py               Feature-selection ablation, threshold, window and rank-fusion experiments
   figure_drive_shap.py         SHAP factor scores for one alarmed drive
   figures.py                   All README figures in one style (python -m src.figures)
+  experiment_wefr_ci.py        Bootstrap intervals for the four-vote comparison
+  shap_factors.py              SHAP factor scores for caught, missed and healthy drives
   leadtime.py, explain.py      Lead-time analysis, SHAP failure modes
   score.py, report.py          Fleet scoring and the monthly HTML report
   drive_counts.py              Drive-month, unique-drive and ticket recall

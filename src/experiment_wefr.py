@@ -45,16 +45,18 @@ def run(model: str, cfg: dict) -> list[dict]:
     seed, top_k = cfg["seed"], cfg["select"]["top_k"]
     t = assign_pools(pd.read_parquet(ROOT / cfg["paths"]["processed"] / f"features_{model}.parquet"), cfg)
     feats = [c for c in t.columns if c.startswith(("r_", "n_"))]
-    rows = []
+    rows, saved = [], []
     for p in monthly_periods(cfg):
         tr = downsample_train(train_rows(in_period(t, p["train"])), cfg["train"]["healthy_to_failed_ratio"], seed)
         va, te = eval_rows(in_period(t, p["valid"])), eval_rows(in_period(t, p["test"]))
+        keep = te[["disk_id", "ds", "label", "weight"]].assign(month=p["month"]).reset_index(drop=True)
         # same ranking call as experiment_rrf.py, so "WEFR top 30" here equals its "mean rank" row
         ranks = wefr_rank(tr[feats], tr["label"], seed, n_estimators=100, min_samples_leaf=5, max_rows=200_000)
         for name, sel in feature_sets(ranks, feats, top_k, seed).items():
             t0 = time.time()
             m = make_models(seed)["random_forest"].fit(tr[sel], tr["label"])
             s_va, s_te = m.predict_proba(va[sel])[:, 1], m.predict_proba(te[sel])[:, 1]
+            keep[name] = s_te.astype("float32")
             c_va, c_te = DriveCurve(va, s_va), DriveCurve(te, s_te)
             for thr_rule, thr in [("best F0.5", best_f05_threshold(c_va)),
                                   ("precision>=50%", threshold_for_precision(c_va, cfg["evaluate"]["target_precision"]))]:
@@ -63,6 +65,10 @@ def run(model: str, cfg: dict) -> list[dict]:
                              "threshold_rule": thr_rule, "tp": a["tp"][0], "fp": a["fp"][0],
                              "failed": c_te.positives, "row_pr_auc": row_metrics(te, s_te)["row_pr_auc"]})
             print(f"    {model} {p['month']} {name:20s} {len(sel):3d} features  {time.time() - t0:5.0f}s", flush=True)
+        saved.append(keep)
+    # every variant's test scores, for the bootstrap confidence intervals in src/experiment_wefr_ci.py
+    pd.concat(saved, ignore_index=True).to_parquet(
+        ROOT / cfg["paths"]["processed"] / f"wefr_ablation_scores_{model}.parquet", index=False)
     return rows
 
 

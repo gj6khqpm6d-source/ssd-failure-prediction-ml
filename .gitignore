@@ -50,3 +50,5 @@ reports/monthly/*/*
 !reports/week2/experiment_wefr.csv
 !reports/week3/failure_modes_*_mean_shap.csv
 !reports/week3/failure_modes_*_monthly.csv
+!reports/week2/experiment_wefr_ci.csv
+!reports/week3/shap_factors_*.csv

@@ -407,9 +407,114 @@ def fig_leadtime(out, cfg, model="MB1"):
     save(fig, out)
 
 
+# ---------------------------------------------------------------- 6. how much the four votes help (bootstrap CIs)
+def fig_wefr_gain(out, cfg, model="MB1"):
+    r = pd.read_csv(ROOT / cfg["paths"]["reports"] / "week2" / "experiment_wefr_ci.csv")
+    r = r[r["variant"] != "WEFR top 30"]
+    names = {"all features": "All 111 features, no selection", "Pearson only": "Pearson vote only",
+             "Spearman only": "Spearman vote only", "RF importance only": "RF importance vote only",
+             "XGBoost gain only": "XGBoost gain vote only", "random 30 (mean of 3)": "30 random features"}
+    order = ["random 30 (mean of 3)", "XGBoost gain only", "Spearman only", "Pearson only", "RF importance only",
+             "all features"]
+    r = r.set_index("variant").loc[order].reset_index()
+    n = len(r)
+    w, h = 10.0, 1.45 + 0.6 * n + 0.85
+    fig, ax = new_fig(w, h, left=2.7, right=2.35, top=1.45, bottom=0.85)
+    lo, hi = -0.2, 0.5
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(n - 0.4, -0.6)
+    quiet_axes(ax)
+    ax.axvline(0, color=INK2, lw=1.0, zorder=2)
+    for i, row in r.iterrows():
+        sig = row["rel_lo"] > 0 or row["rel_hi"] < 0
+        col = BLUE if sig else NEUTRAL_MARK
+        ax.plot([row["rel_lo"], row["rel_hi"]], [i, i], color=col, lw=2.2, solid_capstyle="round", zorder=3)
+        ax.scatter(row["wefr_relative_change"], i, s=80, color=col, edgecolor=SURFACE, linewidth=2, zorder=4)
+        ax.text(-0.02, i, names[row["variant"]], transform=ax.get_yaxis_transform(), ha="right", va="center",
+                fontsize=10, color=INK)
+        verdict = "better" if row["rel_lo"] > 0 else ("worse" if row["rel_hi"] < 0 else "no clear difference")
+        ax.text(1.02, i - 0.12, f"{row['wefr_relative_change']:+.0%}", transform=ax.get_yaxis_transform(),
+                ha="left", va="center", fontsize=11, color=INK, fontweight="semibold")
+        pc = lambda v: f"{v:+.1%}" if abs(v) < 0.01 else f"{v:+.0%}"
+        ax.text(1.02, i + 0.2, f"{verdict} · 95% CI {pc(row['rel_lo'])} to {pc(row['rel_hi'])}",
+                transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=MUTED)
+    ax.set_yticks([])
+    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0, ))
+    ax.set_xlabel("Change in PR-AUC when using the four votes instead (right of 0 = four votes better)",
+                  fontsize=9, color=MUTED)
+    ax.text(0.015, -0.45, "four votes better →", fontsize=8.5, color=MUTED, ha="left")
+    ax.text(-0.015, -0.45, "← four votes worse", fontsize=8.5, color=MUTED, ha="right")
+    wefr = pd.read_csv(ROOT / cfg["paths"]["reports"] / "week2" / "experiment_wefr_ci.csv").set_index("variant")
+    header(fig, "How much the four votes improve the model: +6–13% over any single vote, +22% over random",
+           f"{model}, Sep–Nov 2019, same Random Forest and time split for every row; PR-AUC of the four votes = "
+           f"{wefr.loc['WEFR top 30', 'pr_auc']:.3f}. Dots: change in PR-AUC;\nlines: 95% interval from "
+           "300 bootstrap resamples of drives. Against all 111 features there is no clear difference — "
+           "the same\nranking quality from 30 features.", h)
+    footer(fig, "python -m src.experiment_wefr --models MB1 && python -m src.experiment_wefr_ci --model MB1  ·  "
+                "sampled evaluation, held-out healthy drives", h)
+    save(fig, out)
+
+
+# ---------------------------------------------------------------- 7. SHAP factor scores across all failing drives
+def fig_shap_factors(out, cfg, model="MB1"):
+    f = pd.read_csv(ROOT / cfg["paths"]["reports"] / "week3" / f"shap_factors_{model}.csv", dtype={"smart_id": str})
+    d = pd.read_csv(ROOT / cfg["paths"]["reports"] / "week3" / f"shap_drives_{model}.csv")
+    n_c, n_m = int((d["group"] == "caught").sum()), int((d["group"] == "missed").sum())
+    f = f.sort_values("push_caught", ascending=False).head(7).reset_index(drop=True)
+    n = len(f)
+    groups = [("push_caught", ORANGE, f"Failing, caught by ALARM ({n_c})"),
+              ("push_missed", BLUE, f"Failing, missed ({n_m})"),
+              ("push_healthy", NEUTRAL_MARK, "Healthy drives")]
+    w, h = 10.0, 1.75 + 0.74 * n + 0.85
+    fig, ax = new_fig(w, h, left=2.6, right=1.9, top=1.75, bottom=0.85)
+    ax.set_xlim(-0.03, 0.27)
+    ax.set_ylim(n - 0.45, -0.55)
+    quiet_axes(ax)
+    ax.axvline(0, color=AXIS, lw=1.0, zorder=2)
+    bh = bar_height_px(ax, 10)
+    for i, row in f.iterrows():
+        for k, (col, colr, _) in enumerate(groups):
+            v = row[col]
+            yy = i + (k - 1) * 0.25
+            rounded_hbar(ax, yy, 0, v if abs(v) > 0.0005 else 0.0005 * np.sign(v or 1), bh, colr)
+            if k == 0 or abs(v) >= 0.02:
+                ax.text(max(v, 0) + 0.004, yy, f"{v:+.2f}", va="center", fontsize=8.5,
+                        color=INK if k == 0 else INK2)
+        sid = row["smart_id"]
+        ax.text(-0.02, i - 0.08, SMART.get(sid, f"SMART {sid}"), transform=ax.get_yaxis_transform(), ha="right",
+                va="center", fontsize=10.5, color=INK, fontweight="semibold")
+        ax.text(-0.02, i + 0.15, f"SMART {sid}", transform=ax.get_yaxis_transform(), ha="right", va="center",
+                fontsize=8.5, color=MUTED)
+        share = row["top_reason_caught"]
+        ax.text(1.03, i - 0.1, f"{share:.0%}" if share >= 0.005 else "—", transform=ax.get_yaxis_transform(),
+                ha="left", va="center", fontsize=11, color=INK, fontweight="semibold")
+    ax.text(1.03, -0.5, "main reason for\ncaught drives", transform=ax.get_yaxis_transform(), ha="left",
+            va="bottom", fontsize=8.5, color=MUTED, linespacing=1.2)
+    ax.set_yticks([])
+    ax.set_xlabel("Factor score: mean SHAP contribution to the fail score (+ pushes toward \"will fail\")",
+                  fontsize=9, color=MUTED)
+    lx = 0.0
+    for _, colr, lab in groups:
+        ax.add_patch(Rectangle((lx, 1.015), 0.018, 0.022, transform=ax.transAxes, facecolor=colr, edgecolor="none",
+                               clip_on=False))
+        t = ax.text(lx + 0.026, 1.026, lab, transform=ax.transAxes, fontsize=9, color=INK2, va="center")
+        fig.canvas.draw()
+        lx += 0.026 + t.get_window_extent().width / ax.get_window_extent().width + 0.04
+    header(fig, "SHAP factor scores: what the model looks at when it raises an alarm",
+           f"{model}, every failing drive in Sep–Nov 2019 on its highest-score day, explained by that month's "
+           "saved Random Forest. Caught drives\nare pushed up by bad blocks, reallocated sectors and used-up "
+           "spare blocks (about +0.2 each). On missed drives these factors are\nsilent: they look healthy to "
+           "SMART, which is why they are missed.", h)
+    footer(fig, "python -m src.shap_factors --model MB1  ·  features of one SMART attribute summed (SHAP is "
+                "additive)  ·  healthy: 4,500 sampled drive-days", h)
+    save(fig, out)
+
+
 def main():
     cfg = load_config()
     rep = ROOT / cfg["paths"]["reports"]
+    fig_wefr_gain(rep / "week2" / "figures" / "wefr_gain_MB1.png", cfg)
+    fig_shap_factors(rep / "week3" / "figures" / "shap_factors_MB1.png", cfg)
     fig_shap_drive(rep / "week3" / "figures" / "shap_drive_MB1_1991.png", cfg=cfg)
     fig_wefr_ablation(rep / "week2" / "figures" / "wefr_ablation_MB1.png", cfg)
     fig_failure_modes(rep / "week3" / "figures" / "failure_modes_MC1_shap.png",

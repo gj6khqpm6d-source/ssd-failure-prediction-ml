@@ -14,7 +14,7 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 |:---:|:---:|:---:|:---:|
 | PR-AUC gain from combining the<br />four votes vs any single vote | gain vs 30 random features<br />(95% intervals above zero) | SHAP factor score on caught failing<br />drives; ~0 on missed and healthy | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week2/figures/wefr_bar_MB1.png" alt="PR-AUC by feature set on MB1 with 95% intervals: 30 random features 0.049, XGBoost vote only 0.053, Spearman vote only 0.053, Pearson vote only 0.054, RF importance vote only 0.056, four votes combined 0.060, all 111 features 0.061" width="860" />
+<img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC and F0.5 against the number of features kept (5 to 111) for the four votes combined, each single vote and random features; the four votes give the best PR-AUC from 10 to 45 features, all methods converge from 60 features, F0.5 lines cross within noise" width="860" />
 
 <img src="reports/week3/figures/shap_bar_MB1.png" alt="SHAP factor scores on 222 failing MB1 drives in Nov 2019: runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, wear-range delta 0.03, data written 0.03, power-on hours 0.02, others 0.01 or less" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
@@ -27,7 +27,21 @@ The Alibaba release is a dataset with a paper, not a code base. Everything here 
 
 ### 1. How much the four votes improve performance
 
-The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. To measure what that buys, the same Random Forest was trained with seven feature sets on the same time split (MB1, Sep–Nov 2019, retrained each month); only the feature set changes. The change in PR-AUC (how well scores rank failing drives above healthy ones) has a 95% interval from 300 bootstrap resamples of drives, paired so every feature set is scored on the same drives.
+The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. To measure what that buys, the same Random Forest (MB1, Sep–Nov 2019, retrained each month, threshold from validation) was trained on the top k features of each ranking, for k = 5 to 111. This is the standard feature-selection comparison — performance against the number of features kept, one line per method — the format the WEFR paper uses to compare against the share of features kept and scikit-learn's RFECV example uses.
+
+**Performance vs number of features** (chart at the top; PR-AUC = how well scores rank failing drives above healthy ones, averaged over the three months):
+
+| Features kept | 5 | 10 | 15 | 20 | **30** | 45 | 60 | 80 | all 111 |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Four votes combined** | 0.009 | **0.050** | 0.051 | 0.050 | **0.063** | **0.066** | 0.064 | 0.063 | 0.062 |
+| Best single vote | 0.040 | 0.047 | 0.047 | 0.053 | 0.058 | 0.060 | 0.065 | 0.066 | 0.062 |
+| Random features | 0.019 | 0.041 | 0.053 | 0.052 | 0.054 | 0.056 | 0.061 | 0.063 | 0.062 |
+
+- **The four votes give the best ranking at 10, 30 and 45 features** — at 30 features 0.063 vs 0.055–0.058 for any single vote and 0.054 for random; at 45 features 0.066 (tied for the highest value of any method), above using all 111 (0.062). At 15–20 features they are level with the best single vote and with random features (0.050–0.053).
+- **With very few features (5) a single vote is better**, and **from 60 features up every method converges**: once most features are kept, which ones are dropped hardly matters.
+- **F0.5 at a fixed threshold** (the paper's metric, right panel) does not separate the methods: the same 111 features scored 0.666 here and 0.645 in an earlier run with a different column order, so differences of about ±0.02 are noise. The paper reports up to +22% F0.5 over all features; on this data and this metric that gain does not appear.
+
+**At 30 features, with confidence intervals:** the change in PR-AUC from using the four votes, with a 95% interval from 300 bootstrap resamples of drives (paired: every feature set is scored on the same drives; PR-AUC pooled over the three months, so values differ slightly from the table above).
 
 | Four votes compared with… | PR-AUC of that set | **Change from using the four votes** | 95% interval | Verdict |
 |---|:---:|:---:|:---:|---|
@@ -44,7 +58,7 @@ Four votes combined: PR-AUC 0.060 with 30 features.
 - **Against using every feature there is no measurable gain** — the four votes keep the same ranking quality with 30 of 111 features, which makes the model smaller and every explanation shorter.
 - At a fixed alarm threshold the differences are smaller than the noise: apart from RF-only (140), every set catches 160–167 of the 512 failing drive-months.
 
-Reproduce: `python -m src.experiment_wefr --models MB1 && python -m src.experiment_wefr_ci --model MB1` → [experiment_wefr.csv](reports/week2/experiment_wefr.csv), [experiment_wefr_ci.csv](reports/week2/experiment_wefr_ci.csv).
+Reproduce: `python -m src.experiment_wefr_k --models MB1` → [experiment_wefr_k.csv](reports/week2/experiment_wefr_k.csv) (curve, about 40 min); `python -m src.experiment_wefr --models MB1 && python -m src.experiment_wefr_ci --model MB1` → [experiment_wefr_ci.csv](reports/week2/experiment_wefr_ci.csv) (intervals); charts: `python -m src.shap_plots --k`.
 
 ### 2. How SHAP explains the result and scores each factor
 

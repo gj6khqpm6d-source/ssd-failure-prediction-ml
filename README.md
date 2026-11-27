@@ -14,9 +14,9 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 |:---:|:---:|:---:|:---:|
 | PR-AUC gain from combining the<br />four votes vs any single vote | gain vs 30 random features<br />(95% intervals above zero) | SHAP factor score on caught failing<br />drives; ~0 on missed and healthy | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week2/figures/wefr_gain_MB1.png" alt="Change in PR-AUC from using the four votes: +22% vs 30 random features, +13% vs XGBoost gain only, +12% vs Spearman only, +10% vs Pearson only, +6% vs RF importance only, -2% vs all 111 features (no clear difference)" width="860" />
+<img src="reports/week2/figures/wefr_bar_MB1.png" alt="PR-AUC by feature set on MB1 with 95% intervals: 30 random features 0.049, XGBoost vote only 0.053, Spearman vote only 0.053, Pearson vote only 0.054, RF importance vote only 0.056, four votes combined 0.060, all 111 features 0.061" width="860" />
 
-<img src="reports/week3/figures/shap_factors_MB1.png" alt="SHAP factor scores on MB1: reallocated sectors +0.23, runtime bad blocks +0.23 and unused reserved blocks +0.19 on caught failing drives, about zero on missed failing drives and healthy drives; runtime bad blocks is the main reason for 67% of caught drives" width="860" />
+<img src="reports/week3/figures/shap_bar_MB1.png" alt="SHAP factor scores on 222 failing MB1 drives in Nov 2019: runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, wear-range delta 0.03, data written 0.03, power-on hours 0.02, others 0.01 or less" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
 
 </div>
@@ -50,7 +50,9 @@ Reproduce: `python -m src.experiment_wefr --models MB1 && python -m src.experime
 
 A Random Forest gives one number per drive. SHAP splits that number exactly into one contribution per feature: *score = average drive + Σ factor contributions*. Summing the raw, normalised and trend features of each SMART attribute (allowed, because SHAP is additive) gives every factor a **score** for every drive. Feature importance from the trees (MDI) only says what matters on average; SHAP says what matters *for this drive, today*, and in which direction.
 
-**Across all drives** (chart at the top): every MB1 failing drive in Sep–Nov 2019, on its highest-score day, explained by that month's saved model.
+**Across all drives:** the SHAP summary (beeswarm) below has one dot per drive per factor for November 2019; the factor-score bar chart at the top averages the size of each push over the failing drives. The table covers all three test months, every failing drive on its highest-score day, explained by that month's saved model.
+
+<p align="center"><img src="reports/week3/figures/shap_beeswarm_MB1.png" alt="SHAP beeswarm for MB1, Nov 2019: drives with any runtime bad blocks or reallocated sectors (red) are pushed +0.2 to +0.3 toward failure, drives with none (blue) sit just below zero; wear, workload and age factors push less than 0.1 either way" width="100%" /></p>
 
 | SMART factor | Score on **caught** failing drives (167) | on **missed** failing drives (345) | on healthy drives | Main reason for caught drives |
 |---|:---:|:---:|:---:|:---:|
@@ -65,11 +67,11 @@ A Random Forest gives one number per drive. SHAP splits that number exactly into
 
 **For one drive** — drive 1991, alarmed on 14 Nov 2019, failed the next day:
 
-<p align="center"><img src="reports/week3/figures/shap_drive_MB1_1991.png" alt="SHAP split of drive 1991's fail score on 14 Nov 2019: from the average 0.09 to 0.98; runtime bad blocks +0.30, reallocated sectors +0.25, unused reserved blocks +0.21, wear-range delta +0.05, data written +0.04, others +0.05" width="100%" /></p>
+<p align="center"><img src="reports/week3/figures/shap_waterfall_MB1_1991.png" alt="SHAP waterfall for drive 1991 on 14 Nov 2019: from the average score 0.091 to 0.98; unused reserved blocks +0.14, runtime bad blocks +0.11, reallocated sectors +0.11, their normalised and 30-day-change features +0.04 to +0.08 each, 21 other features +0.18" width="100%" /></p>
 
 Every alarm in the monthly report lists its top three factors the same way, so an engineer can check them against the drive's own counters.
 
-Reproduce: `python -m src.shap_factors --model MB1` → [shap_factors_MB1.csv](reports/week3/shap_factors_MB1.csv) (one row per factor); each failing drive's top three factors go to `reports/week3/shap_drives_MB1.csv` (local only: it lists drive IDs); one drive: `python -m src.figure_drive_shap`. Both use the saved monthly models; nothing is retrained.
+Reproduce: `python -m src.shap_factors --model MB1` → [shap_factors_MB1.csv](reports/week3/shap_factors_MB1.csv) (one row per factor); each failing drive's top three factors go to `reports/week3/shap_drives_MB1.csv` (local only: it lists drive IDs); charts: `python -m src.shap_plots` (standard `shap` beeswarm, bar and waterfall plots, and the four-vote bar chart). Both use the saved monthly models; nothing is retrained.
 ### 3. SHAP failure modes: drives that fail for the same reason have similar factor scores
 
 For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.
@@ -186,6 +188,7 @@ src/
   figures.py                   All README figures in one style (python -m src.figures)
   experiment_wefr_ci.py        Bootstrap intervals for the four-vote comparison
   shap_factors.py              SHAP factor scores for caught, missed and healthy drives
+  shap_plots.py                Standard SHAP plots (beeswarm, bar, waterfall) and the four-vote bar chart
   leadtime.py, explain.py      Lead-time analysis, SHAP failure modes
   score.py, report.py          Fleet scoring and the monthly HTML report
   drive_counts.py              Drive-month, unique-drive and ticket recall

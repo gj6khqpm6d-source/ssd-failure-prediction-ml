@@ -45,7 +45,7 @@ SMART = {"1": "Read error rate", "5": "Reallocated sectors", "9": "Power-on hour
          "173": "Erase count (wear)", "174": "Unexpected power loss", "175": "Power-loss protection",
          "177": "Wear-range delta", "180": "Unused reserved blocks", "181": "Program fails (total)",
          "182": "Erase fails (total)", "183": "Runtime bad blocks", "184": "End-to-end errors",
-         "187": "Uncorrectable errors", "194": "Temperature", "195": "ECC recovered", "196": "Reallocation events",
+         "187": "Uncorrectable errors", "190": "Airflow temperature", "194": "Temperature", "195": "ECC recovered", "196": "Reallocation events",
          "197": "Pending sectors", "198": "Offline uncorrectable", "199": "CRC errors", "241": "Data written",
          "242": "Data read"}
 SUFFIX = {"d1": "1-day change", "d7": "7-day change", "d30": "30-day change", "max7": "7-day largest jump"}

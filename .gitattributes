@@ -1,0 +1,3 @@
+# Generated report pages: not counted in the repo's language bar
+reports/** linguist-generated
+

@@ -109,6 +109,9 @@ def explain_model(model: str, cfg: dict) -> dict:
     # mean SHAP per mode for every feature: what src/figures.py draws the heatmap from
     shap_df.groupby(last["cluster"].to_numpy()).mean().rename_axis("mode").to_csv(
         rep / "week3" / f"failure_modes_{model}_mean_shap.csv")
+    # failures per month x mode (counts only, no drive ids): what the timeline figure is drawn from
+    pd.crosstab(last["failure_date"].dt.to_period("M"), last["cluster"]).rename_axis(index="month", columns=None).to_csv(
+        rep / "week3" / f"failure_modes_{model}_monthly.csv")
     return {"model": model, "k": k, "silhouette": sil, "failed_drives": int(len(last)), "clusters": clusters,
             "_last": last, "_shap": shap_df, "_feats": feats}
 

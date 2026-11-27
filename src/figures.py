@@ -4,7 +4,7 @@ Every figure is drawn from results already saved by the pipeline - nothing here 
   shap_drive_MB1_1991.png        SHAP split of one alarmed drive's score   (saved Nov-2019 model, see figure_drive_shap.py)
   wefr_ablation_MB1.png          four-vote feature selection vs alternatives (reports/week2/experiment_wefr.csv)
   failure_modes_MC1_shap.png     mean SHAP per failure mode                 (reports/week3/failure_modes_MC1_mean_shap.csv)
-  failure_modes_MC1_timeline.png failures per month by mode                 (reports/week3/failure_modes_MC1.csv)
+  failure_modes_MC1_timeline.png failures per month by mode                 (reports/week3/failure_modes_MC1_monthly.csv)
   smart_visibility.png           share of drives whose error counters moved (reports/week2/smart_visibility.csv)
   leadtime_MB1.png               warning time and score run-up              (data/processed/test_scores_MB1.parquet)
 
@@ -227,10 +227,11 @@ MODE_COLORS = [BLUE, ORANGE, AQUA, NEUTRAL_MARK]
 def fig_failure_modes(out_heat, out_time, model, cfg):
     rep = ROOT / cfg["paths"]["reports"] / "week3"
     mean = pd.read_csv(rep / f"failure_modes_{model}_mean_shap.csv", index_col=0)
-    drives = pd.read_csv(rep / f"failure_modes_{model}.csv", parse_dates=["failure_date"])
+    tab = pd.read_csv(rep / f"failure_modes_{model}_monthly.csv", index_col=0)      # failures per month x mode
+    tab.index, tab.columns = pd.PeriodIndex(tab.index, freq="M"), tab.columns.astype(int)
     k = len(mean)
     names = MODE_NAMES.get(model, [f"Mode {i}" for i in range(k)])
-    counts = drives["cluster"].value_counts().sort_index()
+    counts = tab.sum()
     # columns: SMART attributes (features of one attribute summed), the 6 strongest overall
     attr = mean.T.groupby(mean.columns.str.split("_").str[1]).sum().T
     cols = attr.abs().max().sort_values(ascending=False).index[:6]
@@ -268,8 +269,6 @@ def fig_failure_modes(out_heat, out_time, model, cfg):
     save(fig, out_heat)
 
     # timeline
-    month = drives["failure_date"].dt.to_period("M")
-    tab = pd.crosstab(month, drives["cluster"]).sort_index()
     w, h = 10.0, 4.4
     fig, ax = new_fig(w, h, left=0.75, right=0.35, top=1.35, bottom=0.75)
     xs = np.arange(len(tab))

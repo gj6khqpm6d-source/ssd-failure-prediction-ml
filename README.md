@@ -1,15 +1,26 @@
+<div align="center">
+
 # SSD Failure Prediction on 475K Alibaba SSDs
 
-Machine-learning reproduction of Alibaba's DSN'21 (WEFR) SSD failure prediction on 273M daily SMART records, with time-honest validation, lead-time analysis, SHAP failure-mode discovery and a one-command monthly pipeline.
+**Which data-center SSDs will fail soon — and how early can we know?**<br />
+A reproduction of Alibaba's DSN'21 study on 273M daily SMART records, with leak-free time-based validation, lead-time analysis and SHAP failure-mode discovery.
 
-**Headline (drive model MB1, whole fleet, Sep–Nov 2019): 73% precision at 32% recall — the paper reports 75% / 34%.**
+<img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
+<img src="https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="scikit-learn" />
+<img src="https://img.shields.io/badge/XGBoost%20%7C%20LightGBM-Boosting-2E7D32?style=flat-square" alt="XGBoost and LightGBM" />
+<img src="https://img.shields.io/badge/SHAP-Explainability-8E44AD?style=flat-square" alt="SHAP" />
 
-<p>
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="scikit-learn" />
-  <img src="https://img.shields.io/badge/XGBoost%20%7C%20LightGBM-Boosting-2E7D32?style=flat-square" alt="XGBoost and LightGBM" />
-  <img src="https://img.shields.io/badge/SHAP-Explainability-8E44AD?style=flat-square" alt="SHAP" />
-</p>
+| **73% / 32%** | **~1 day** | **4 failure modes** |
+|:---:|:---:|:---:|
+| precision / recall on drive model MB1,<br />whole fleet — paper: 75% / 34% | real warning time from SMART,<br />not the 30 days the label suggests | in one TLC drive model, incl. an early<br />wear-out mode behind 67% of its failures |
+
+<img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49% of failing vs 0% of healthy; MB2 21%, MA2 15%, MC2 7%, MC1 5% vs 4% of healthy" width="760" />
+
+<sub>Why prediction works on MB1 and not elsewhere: only failures that move a NAND error counter beforehand can be predicted.<br />Half of failing MB1 drives do; on the other drive models 5–21% do, so the system stays silent there instead of flooding engineers.</sub>
+
+**[Example monthly report](https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html)** · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
+
+</div>
 
 ## Why this project
 
@@ -71,10 +82,19 @@ On sampled data, Random Forest and XGBoost tie (F0.5 0.62 each); Logistic Regres
 | 🧩 | **Failure modes are vendor-specific** — bad-block bursts (MB1), power-loss protection faults (MA), accelerated wear (MC1); MC1's 2019 surge is mostly one early wear-out mode (81% of failures from May 2019) | [reports/week3](reports/week3/README.md) |
 
 <p align="center">
-  <img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49%, MB2 21%, MA2 15%, MC2 7%, MC1 5%" width="49%" />
-  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: first alarm a median of 1 day before failure" width="49%" />
+  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: first alarm a median of 1 day before failure; recall drops to about 1% with 2 or more days of warning; the model score stays flat until the last day" width="100%" />
   <br />
-  <sub>Left: predictable failures leave a trace in NAND error counters, mostly on MB1. Right: on MB1 that trace appears the day before failure.</sub>
+  <sub>MB1 lead time: the first alarm comes a median of 1 day before the failure ticket, and the score stays flat until the last day.</sub>
+</p>
+
+## One-command demo
+
+`python run.py --month 2019-11` trains on the past, scores all ~395K drives in about 5 minutes, explains each alarm with SHAP and writes an HTML report. Because the next 30 days are in the data, every alarm is then checked against the real failure tickets.
+
+<p align="center">
+  <a href="https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html"><img src="docs/report_preview.png" alt="Top of the November 2019 fleet report: 394,510 drives scored, 143 ALARM, 439 WATCH, and a table by drive model" width="100%" /></a>
+  <br />
+  <sub>Top of the <a href="https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html">November 2019 report</a> (one month only). The fleet-wide 5% recall is dominated by MC1, whose failures rarely show in SMART; the system raises no ALARMs on four of the six drive models rather than guess.</sub>
 </p>
 
 ## My contributions beyond the paper

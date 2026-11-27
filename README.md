@@ -2,25 +2,78 @@
 
 # SSD Failure Prediction on 475K Alibaba SSDs
 
-**Which data-center SSDs will fail soon — and how early can we know?**<br />
-A reproduction of Alibaba's DSN'21 study on 273M daily SMART records, with leak-free time-based validation, lead-time analysis and SHAP failure-mode discovery.
+**Which SSDs will fail, which SMART factors give them away, and how early can we know?**<br />
+A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, extended with a feature-selection ablation, per-drive SHAP factor scores, SHAP failure-mode discovery and lead-time analysis.
 
 <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
 <img src="https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="scikit-learn" />
 <img src="https://img.shields.io/badge/XGBoost%20%7C%20LightGBM-Boosting-2E7D32?style=flat-square" alt="XGBoost and LightGBM" />
 <img src="https://img.shields.io/badge/SHAP-Explainability-8E44AD?style=flat-square" alt="SHAP" />
 
-| **73% / 32%** | **~1 day** | **4 failure modes** |
-|:---:|:---:|:---:|
-| precision / recall on drive model MB1,<br />whole fleet — paper: 75% / 34% | real warning time from SMART,<br />not the 30 days the label suggests | in one TLC drive model, incl. an early<br />wear-out mode behind 67% of its failures |
+| **30 of 111 features** | **0.09 → 0.98** | **4 failure modes** | **~1 day** |
+|:---:|:---:|:---:|:---:|
+| four-vote selection keeps the<br />ranking quality of all 111 features | one alarmed drive's score,<br />split into SMART factor scores | found by clustering SHAP vectors<br />in one TLC drive model | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49% of failing vs 0% of healthy; MB2 21%, MA2 15%, MC2 7%, MC1 5% vs 4% of healthy" width="760" />
+<img src="reports/week3/figures/shap_drive_MB1_1991.png" alt="SHAP split of drive 1991's fail score on 14 Nov 2019: from the average 0.09 to 0.98, driven by unused reserved blocks, runtime bad blocks and reallocated sectors; the drive failed the next day" width="820" />
 
-<sub>Why prediction works on MB1 and not elsewhere: only failures that move a NAND error counter beforehand can be predicted.<br />Half of failing MB1 drives do; on the other drive models 5–21% do, so the system stays silent there instead of flooding engineers.</sub>
+<sub>Drive 1991 was alarmed on 14 Nov 2019 and failed the next day. SHAP splits its score into one contribution per SMART factor: spare blocks being used up, new bad blocks and reallocated sectors explain most of the jump from 0.09 to 0.98.</sub>
 
-**[Example monthly report](https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html)** · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
+[What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
 
 </div>
+
+## What this project adds
+
+The Alibaba release is a dataset with a paper, not a code base. Everything here — pipeline, evaluation and the four analyses below — was built and measured in this project. Headline reproduction: **73% precision / 32% recall on drive model MB1** (paper: 75% / 34%).
+
+### 1. The four votes, tested instead of assumed
+
+The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. Does that help? Same protocol for every row (MB1, Sep–Nov 2019, retrained each month, threshold from validation only); only the feature set changes.
+
+| Feature set (MB1) | Features | **PR-AUC** (ranking quality, no threshold) | Precision / recall at the validation threshold |
+|---|:---:|:---:|:---:|
+| All features, no selection | 111 | 0.064 | 85% / 33% |
+| **WEFR top 30 (four votes)** | **30** | **0.063** | 82% / 32% |
+| Single vote: XGBoost gain | 30 | 0.056 | 91% / 31% |
+| Single vote: RF importance | 30 | 0.058 | 86% / 27% |
+| Single vote: Pearson | 30 | 0.056 | 77% / 33% |
+| Single vote: Spearman | 30 | 0.055 | 70% / 33% |
+| Random 30 (mean of 3 draws) | 30 | 0.051 | 76% / 31% |
+
+What it shows:
+
+- **The four votes do not raise performance; they keep it with a quarter of the features.** All 111 features and the WEFR top 30 rank failing drives equally well (PR-AUC 0.064 vs 0.063). Fewer features means a faster, simpler model and shorter explanations.
+- **Combining the votes beats any single vote** on ranking quality (0.063 vs 0.055–0.058), and every method beats a random 30 (0.051): the votes pick real signal.
+- **Precision at one threshold is noisy.** XGBoost-only reaches 91% here, but apart from RF-only (140) every row catches 160–167 of the 512 failing drive-months; precision gaps of a few points at one threshold are within noise.
+
+Reproduce: `python -m src.experiment_wefr --models MB1` → [reports/week2/experiment_wefr.csv](reports/week2/experiment_wefr.csv). (Sampled evaluation with held-out healthy drives, as in Week 2; the whole-fleet numbers are for the WEFR model only.)
+
+### 2. SHAP: a score for every factor, for every alarmed drive
+
+A Random Forest gives one number per drive. SHAP splits that number exactly into contributions, one per feature: *score = average drive + Σ factor contributions* (for drive 1991: 0.091 + 0.889 = 0.980, the model's own score). So each alarm comes with its reasons, in SMART terms an engineer can check — every alarm in the monthly report lists its top three. Feature importance from the trees (MDI) only says what matters on average; SHAP says what matters *for this drive, today*, and in which direction.
+
+Reproduce: `python -m src.figure_drive_shap --model MB1 --month 2019-11 --disk 1991 --day 2019-11-14` (uses the saved November model; nothing is retrained).
+
+### 3. SHAP failure modes: drives that fail for the same reason have similar factor scores
+
+For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.
+
+<p align="center">
+  <img src="reports/week3/figures/failure_modes_MC1.png" alt="MC1 failure modes from SHAP: mode 0 uncorrectable errors and reserved blocks, mode 1 offline uncorrectable errors in bursts, mode 2 erase count dominating the 2019 surge, mode 3 silent" width="100%" />
+</p>
+
+- **MC1 (TLC): 4 modes.** Mode 2, driven by erase count, is 67% of all MC1 failures and almost the whole 2019 surge. These drives had 1.2–5× the erase count of healthy drives of the same age (a one-off check, not yet scripted), yet failed with ~95% of rated endurance left: **early wear-out under heavy program/erase cycling**. Mode 1 (offline uncorrectable errors) comes in bursts — a batch or firmware suspect.
+- **Vendors fail differently:** bad-block bursts (MB1), power-loss-protection faults (vendor A), wear, offline errors and heat (vendor C). Details: [reports/week3](reports/week3/README.md).
+
+### 4. Lead time and SMART visibility: how early, and where prediction can work at all
+
+- **SMART warns ~1 day ahead, not 30.** On MB1 the first alarm comes a median of 1 day before the failure ticket; 1.2% of failures are caught ≥ 3 days ahead. A strong *detector* (enough to drain a drive), not a weeks-ahead forecast.
+- **SMART visibility** — the share of failing drives whose NAND error counters moved in the 30 days before — predicts before any model where prediction can work: 49% on MB1 vs 5–21% elsewhere. Where it is low, the system raises no alarms instead of flooding engineers.
+
+<p align="center">
+  <img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49% of failing vs 0% of healthy; MB2 21%, MA2 15%, MC2 7%, MC1 5% vs 4% of healthy" width="49%" />
+  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: first alarm a median of 1 day before failure; the model score stays flat until the last day" width="49%" />
+</p>
 
 ## Why this project
 
@@ -36,10 +89,11 @@ SSD failures are rare (0.02–0.29% of daily records are within 30 days of a fai
 | **Drive model** | One of 6 anonymised SSD models from 3 vendors (MA1, MA2, MB1, MB2, MC1, MC2); each reports SMART differently, so each gets its own model |
 | **Label** | A drive-day is positive if the drive fails within the next 30 days |
 | **Precision / recall** | Of the drives alarmed, the share that really failed / of the drives that failed, the share alarmed beforehand |
+| **PR-AUC** | How well the scores rank failing drives above healthy ones, over all thresholds (random ≈ the failure rate) |
 | **Drive-month** | One drive in one test month; a drive failing early in a month can count in two months, so results are also given per unique drive |
 | **Lead time** | Days between the first alarm and the failure |
 | **WEFR** | The paper's feature selection: rank features with four methods and combine the ranks |
-| **SHAP** | Per-drive explanation of which features pushed the model's score up |
+| **SHAP** | Splits one drive's score into a contribution from each feature |
 
 ## Method
 
@@ -52,12 +106,11 @@ daily SMART logs ─► 30-day label ─► window features ─► WEFR: 4 ranki
 - **Data** — Alibaba daily SMART (DSN'21), 2018–2019, 475K drives. 8.7 GB of zips streamed to Parquet on a 16 GB laptop.
 - **Label** — fails within 30 days (configurable); records after the failure are removed because they leak the answer.
 - **Features** — raw and normalised SMART, 1/7/30-day changes and 7-day largest jump: NAND error counters *accelerate* before failure, so change matters more than level.
-- **Feature selection** — WEFR-style rank aggregation of |Pearson|, |Spearman|, Random Forest and XGBoost importance, top 30 kept, per drive model.
+- **Feature selection** — WEFR-style rank aggregation, computed on training rows only, top 30 kept, per drive model.
 - **Models** — Logistic Regression, Random Forest (paper settings), XGBoost, LightGBM. Healthy drives are downsampled in training only.
 - **Validation** — strictly by time: train on the past, a 30-day purge gap, test each of Sep / Oct / Nov 2019 with a retrained model; healthy drives also held out by drive.
-- **Explanation** — SHAP per drive; k-means on SHAP vectors of failed drives finds failure modes.
 
-## Results
+## Reproduction results
 
 Drive-level, test months Sep–Nov 2019, thresholds chosen on validation only. **Exact** = every drive in the fleet scored and every alarm checked against the real failure tickets.
 
@@ -72,37 +125,7 @@ Counting each MB1 drive once instead of per month: **83% precision (161 of 194 f
 
 On sampled data, Random Forest and XGBoost tie (F0.5 0.62 each); Logistic Regression is far behind (0.37).
 
-**Key findings**
-
-| | Finding | Evidence |
-|:--:|---|---|
-| ✅ | **Reproduced where the data carries the signal** — MB1 within 2 points of the paper | Whole-fleet backfill, [reports/monthly](reports/monthly/README.md) |
-| 🔍 | **Why other models fall short ("SMART visibility")** — only failures whose NAND error counters move beforehand are predictable: 49% of failing MB1 drives vs 5–21% elsewhere (MC1: 5% of failing vs 4% of healthy) | [reports/week2](reports/week2/README.md) |
-| ⏱️ | **SMART warns ~1 day ahead, not 30** — median lead time 1 day; 1.2% of MB1 failures caught ≥ 3 days ahead. A strong *detector*, not a weeks-ahead forecast | [reports/week3](reports/week3/README.md) |
-| 🧩 | **Failure modes are vendor-specific** — bad-block bursts (MB1), power-loss protection faults (MA), accelerated wear (MC1); MC1's 2019 surge is mostly one early wear-out mode (81% of failures from May 2019) | [reports/week3](reports/week3/README.md) |
-
-<p align="center">
-  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: first alarm a median of 1 day before failure; recall drops to about 1% with 2 or more days of warning; the model score stays flat until the last day" width="100%" />
-  <br />
-  <sub>MB1 lead time: the first alarm comes a median of 1 day before the failure ticket, and the score stays flat until the last day.</sub>
-</p>
-
-## One-command demo
-
-`python run.py --month 2019-11` trains on the past, scores all ~395K drives in about 5 minutes, explains each alarm with SHAP and writes an HTML report. Because the next 30 days are in the data, every alarm is then checked against the real failure tickets.
-
-<p align="center">
-  <a href="https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html"><img src="docs/report_preview.png" alt="Top of the November 2019 fleet report: 394,510 drives scored, 143 ALARM, 439 WATCH, and a table by drive model" width="100%" /></a>
-  <br />
-  <sub>Top of the <a href="https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html">November 2019 report</a> (one month only). The fleet-wide 5% recall is dominated by MC1, whose failures rarely show in SMART; the system raises no ALARMs on four of the six drive models rather than guess.</sub>
-</p>
-
-## My contributions beyond the paper
-
-1. **Lead-time analysis** — precision / recall against days of warning: how early can the alarm be trusted? Answer: about one day.
-2. **SHAP failure-mode discovery** — clustering SHAP vectors of failed drives into distinct failure patterns per drive model.
-3. **SMART visibility** — a simple measure, computable before any model, that predicts on which drive models prediction can work.
-4. **One-command automation** — `python run.py --month 2019-11` trains, scores ~400K drives in about 5 minutes, explains, checks against tickets and writes an HTML report.
+**One command runs it all:** `python run.py --month 2019-11` trains on the past, scores all ~395K drives in about 5 minutes, explains each alarm with SHAP and writes an [HTML report](https://gj6khqpm6d-source.github.io/ssd-failure-prediction-ml/reports/monthly/2019-11/report.html); because the next 30 days are in the data, every alarm is then checked against the real failure tickets.
 
 ## Quick start
 
@@ -141,7 +164,8 @@ src/
   features.py                  1/7/30-day changes, rolling features
   feature_select.py            WEFR rank aggregation
   train.py, evaluate.py        Models, time-based split, drive-level metrics
-  experiment*.py               Threshold, window and rank-fusion experiments
+  experiment*.py               Feature-selection ablation, threshold, window and rank-fusion experiments
+  figure_drive_shap.py         SHAP factor scores for one alarmed drive
   leadtime.py, explain.py      Lead-time analysis, SHAP failure modes
   score.py, report.py          Fleet scoring and the monthly HTML report
   drive_counts.py              Drive-month, unique-drive and ticket recall

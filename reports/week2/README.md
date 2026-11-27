@@ -114,6 +114,26 @@ only the combination rule changes; best-F0.5 threshold on validation, 3 months p
 - Mean-rank / Random Forest reproduces the Week-2 numbers exactly (81.5% / 32.2%), a check that the
   experiment uses the same protocol.
 
+## Does the four-vote selection help? (`python -m src.experiment_wefr` → `experiment_wefr.csv`)
+Same protocol as above (MB1, Random Forest, retrained each month); only the feature set changes. PR-AUC is
+threshold-free; precision / recall use the best-F0.5 threshold chosen on validation.
+
+| Feature set | Features | PR-AUC | P / R (best F0.5) | F0.5 |
+|---|---|---|---|---|
+| All features | 111 | 0.064 | 85.5% / 32.6% | 0.645 |
+| WEFR top 30 (mean rank) | 30 | 0.063 | 81.5% / 32.2% | 0.624 |
+| XGBoost gain only | 30 | 0.056 | 91.3% / 31.2% | 0.660 |
+| RF importance only | 30 | 0.058 | 85.7% / 27.3% | 0.601 |
+| Pearson only | 30 | 0.056 | 76.7% / 32.6% | 0.604 |
+| Spearman only | 30 | 0.055 | 69.9% / 32.6% | 0.569 |
+| Random 30 (mean of 3) | 30 | 0.051 | 76.0% / 31.2% | 0.588 |
+
+- WEFR does **not** beat using every feature; it matches it (PR-AUC 0.063 vs 0.064) with 30 of 111 features.
+- The combined ranking beats each single method on PR-AUC, and all methods beat random features.
+- At a fixed threshold every row except RF-only (140) catches 160–167 of 512 failing drive-months, so a few points
+  of precision (e.g. XGBoost-only 91%) are within noise. With the precision >= 50% rule the order
+  changes again (Pearson-only 0.48, WEFR 0.46, all features 0.40 F0.5).
+- MB1 only: the other drive models have too little SMART signal for the comparison to mean much.
 ## Honest conclusions
 1. The pipeline reproduces the paper **where the data carries the signal** (MB1: 81.5% sampled / 73% exact
    whole-fleet vs the paper's 75% precision, at ~32% recall).

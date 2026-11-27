@@ -47,3 +47,4 @@ reports/monthly/*/*
 !reports/week3/leadtime_summary.csv
 !reports/monthly/drive_counts.csv
 !reports/eda/per_model_summary.csv
+!reports/week2/experiment_wefr.csv

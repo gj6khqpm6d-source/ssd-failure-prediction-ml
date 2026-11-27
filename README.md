@@ -30,6 +30,8 @@ The Alibaba release is a dataset with a paper, not a code base. Everything here 
 
 The paper's feature selection (WEFR) ranks every feature with four methods — |Pearson|, |Spearman|, Random Forest importance and XGBoost gain — and keeps the 30 with the best average rank. Does that help? Same protocol for every row (MB1, Sep–Nov 2019, retrained each month, threshold from validation only); only the feature set changes.
 
+<p align="center"><img src="reports/week2/figures/wefr_ablation_MB1.png" alt="PR-AUC by feature set on MB1: all 111 features 0.064, four votes combined top 30 0.063, RF importance only 0.058, XGBoost gain only 0.056, Pearson only 0.056, Spearman only 0.055, random 30 features 0.051" width="100%" /></p>
+
 | Feature set (MB1) | Features | **PR-AUC** (ranking quality, no threshold) | Precision / recall at the validation threshold |
 |---|:---:|:---:|:---:|
 | All features, no selection | 111 | 0.064 | 85% / 33% |
@@ -59,7 +61,8 @@ Reproduce: `python -m src.figure_drive_shap --model MB1 --month 2019-11 --disk 1
 For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.
 
 <p align="center">
-  <img src="reports/week3/figures/failure_modes_MC1.png" alt="MC1 failure modes from SHAP: mode 0 uncorrectable errors and reserved blocks, mode 1 offline uncorrectable errors in bursts, mode 2 erase count dominating the 2019 surge, mode 3 silent" width="100%" />
+  <img src="reports/week3/figures/failure_modes_MC1_shap.png" alt="MC1 failure modes from SHAP: media errors driven by uncorrectable errors and reserved blocks; offline-error bursts driven by offline uncorrectable errors; accelerated wear driven by erase count; a silent mode with no SMART signal" width="100%" />
+  <img src="reports/week3/figures/failure_modes_MC1_timeline.png" alt="MC1 failures per month by mode: an offline-error burst in Nov 2018 and a wear-driven surge from May to Oct 2019" width="100%" />
 </p>
 
 - **MC1 (TLC): 4 modes.** Mode 2, driven by erase count, is 67% of all MC1 failures and almost the whole 2019 surge. These drives had 1.2–5× the erase count of healthy drives of the same age (a one-off check, not yet scripted), yet failed with ~95% of rated endurance left: **early wear-out under heavy program/erase cycling**. Mode 1 (offline uncorrectable errors) comes in bursts — a batch or firmware suspect.
@@ -71,8 +74,8 @@ For every failed drive, take its SHAP vector on its last day and cluster (k-mean
 - **SMART visibility** — the share of failing drives whose NAND error counters moved in the 30 days before — predicts before any model where prediction can work: 49% on MB1 vs 5–21% elsewhere. Where it is low, the system raises no alarms instead of flooding engineers.
 
 <p align="center">
-  <img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49% of failing vs 0% of healthy; MB2 21%, MA2 15%, MC2 7%, MC1 5% vs 4% of healthy" width="49%" />
-  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: first alarm a median of 1 day before failure; the model score stays flat until the last day" width="49%" />
+  <img src="reports/week3/figures/leadtime_MB1.png" alt="MB1 lead time: 68% of failing drives caught with any warning, 1.2% with 3 or more days; the median score of failing drives stays flat and jumps to 0.85 on the last day" width="100%" />
+  <img src="reports/week2/figures/smart_visibility.png" alt="Share of drives whose NAND error counters changed in the 30 days before failure: MB1 49% of failing vs 0.2% of healthy; MB2 21%, MA2 15%, MC2 7%, MC1 5% vs 4% of healthy" width="100%" />
 </p>
 
 ## Why this project
@@ -166,6 +169,7 @@ src/
   train.py, evaluate.py        Models, time-based split, drive-level metrics
   experiment*.py               Feature-selection ablation, threshold, window and rank-fusion experiments
   figure_drive_shap.py         SHAP factor scores for one alarmed drive
+  figures.py                   All README figures in one style (python -m src.figures)
   leadtime.py, explain.py      Lead-time analysis, SHAP failure modes
   score.py, report.py          Fleet scoring and the monthly HTML report
   drive_counts.py              Drive-month, unique-drive and ticket recall

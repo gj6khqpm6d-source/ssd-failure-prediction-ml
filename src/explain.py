@@ -106,6 +106,9 @@ def explain_model(model: str, cfg: dict) -> dict:
         })
     last[["disk_id", "failure_date", "days_to_failure", "score", "cluster"]].to_csv(
         rep / "week3" / f"failure_modes_{model}.csv", index=False)
+    # mean SHAP per mode for every feature: what src/figures.py draws the heatmap from
+    shap_df.groupby(last["cluster"].to_numpy()).mean().rename_axis("mode").to_csv(
+        rep / "week3" / f"failure_modes_{model}_mean_shap.csv")
     return {"model": model, "k": k, "silhouette": sil, "failed_drives": int(len(last)), "clusters": clusters,
             "_last": last, "_shap": shap_df, "_feats": feats}
 
@@ -151,11 +154,18 @@ def plot(r: dict, out):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", nargs="*", default=["MA1", "MA2", "MB1", "MB2", "MC1", "MC2"])
+    args = ap.parse_args()
     cfg = load_config()
     out = ROOT / cfg["paths"]["reports"] / "week3"
     (out / "figures").mkdir(parents=True, exist_ok=True)
-    summary = []
-    for model in ["MA1", "MA2", "MB1", "MB2", "MC1", "MC2"]:
+    path = out / "failure_modes_summary.json"
+    # keep the other drive models' entries when only some are rerun
+    summary = [s for s in json.loads(path.read_text(encoding="utf-8")) if s["model"] not in args.models] \
+        if path.exists() else []
+    for model in args.models:
         r = explain_model(model, cfg)
         plot(r, out / "figures" / f"failure_modes_{model}.png")
         summary.append({k: v for k, v in r.items() if not k.startswith("_")})
@@ -166,7 +176,9 @@ def main():
                   f"alarm@0.5 {c['alarm_rate@0.5']:.0%}, busiest month {c['busiest_month_share']:.0%} {list(c['failure_months_top3'])[:1]}")
             for f, v in c["top_features"][:3]:
                 print(f"      {v:+.3f}  {f}")
-    (out / "failure_modes_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    order = ["MA1", "MA2", "MB1", "MB2", "MC1", "MC2"]
+    summary.sort(key=lambda s: order.index(s["model"]) if s["model"] in order else len(order))
+    path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

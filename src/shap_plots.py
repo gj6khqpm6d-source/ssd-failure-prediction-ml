@@ -215,7 +215,7 @@ def plot_k(cfg, model=MODEL):
     ax.grid(axis="y", color="#e1e0d9", lw=0.8)
     ax.set_axisbelow(True)
     ax.tick_params(length=0, labelsize=9, colors=MUTED)
-    finish(fig, "Feature selection: combining the four votes ranks failing drives best at 30–45 features", "",
+    finish(fig, "Four votes combined vs single votes vs random features: PR-AUC by number of features kept", "",
            rep / "figures" / f"wefr_k_{model}.png")
 
 

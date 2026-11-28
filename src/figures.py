@@ -514,7 +514,6 @@ def main():
     cfg = load_config()
     rep = ROOT / cfg["paths"]["reports"]
     fig_wefr_gain(rep / "week2" / "figures" / "wefr_gain_MB1.png", cfg)
-    fig_shap_factors(rep / "week3" / "figures" / "shap_factors_MB1.png", cfg)
     fig_shap_drive(rep / "week3" / "figures" / "shap_drive_MB1_1991.png", cfg=cfg)
     fig_wefr_ablation(rep / "week2" / "figures" / "wefr_ablation_MB1.png", cfg)
     fig_failure_modes(rep / "week3" / "figures" / "failure_modes_MC1_shap.png",

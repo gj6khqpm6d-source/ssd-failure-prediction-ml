@@ -6,7 +6,6 @@
 Uses the SAVED November-2019 Random Forest (nothing is retrained) on November test rows:
 every failing drive on its highest-score day + 1,500 held-out healthy drive-days.
   shap_beeswarm_MB1.png   one dot per drive per factor: colour = factor value, position = push on the score
-  shap_bar_MB1.png        factor score = mean |SHAP| over those drives
   shap_waterfall_MB1_1991.png   one alarmed drive, from the average score to its own score
   wefr_bar_MB1.png        PR-AUC per feature set with 95% bootstrap intervals
 """
@@ -78,7 +77,6 @@ def finish(fig, title: str, subtitle: str, out):
 def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, fig_dir) -> None:
     """The standard SHAP figures of Lundberg et al. 2020 (Nature Machine Intelligence, 'From local explanations
     to global understanding with explainable AI for trees'):
-      Fig 4A  bar chart (left) + summary beeswarm (right) side by side
       Fig 6A  supervised clustering heatmap: one column per failing drive, rows = factors' SHAP values"""
     k = g.values.shape[1]
 
@@ -89,17 +87,6 @@ def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, f
         print("wrote", out)
 
     with plt.rc_context(matplotlib.rcParamsDefault):
-        # Fig 4A: global importance and its per-drive distribution
-        fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1, 1.25]})
-        shap.plots.bar(g[is_fail], max_display=k, order=order, ax=a1, show=False)
-        shap.plots.beeswarm(g, max_display=k, order=order, ax=a2, show=False, plot_size=None)
-        a1.set_title("Mean |SHAP| on failing drives", fontsize=12)
-        a2.set_title("Every drive (failing and healthy)", fontsize=12)
-        a2.set_yticklabels([])                      # same factor order in both panels: names shown once, left
-        fig.subplots_adjust(wspace=0.12)
-        save(fig, f"SHAP summary for {MODEL}: which SMART factors drive the fail score",
-             fig_dir / f"shap_summary_{MODEL}.png")
-
         # Fig 6A: supervised clustering of failing drives by their SHAP values
         shap.plots.heatmap(g[is_fail], max_display=8, show=False, plot_width=13)
         fig, ax = plt.gcf(), plt.gcf().axes[0]
@@ -126,16 +113,6 @@ def main():
            "each dot is one drive. Red = high reading; right of 0\n= pushes toward \"will fail\". Factors ranked by "
            "their effect on failing drives: any bad blocks or reallocated sectors push the score up hard.",
            fig_dir / f"shap_beeswarm_{MODEL}.png")
-
-    shap.plots.bar(g[is_fail], max_display=k, order=order, show=False)
-    fig = plt.gcf()
-    fig.set_size_inches(10, 6.2)
-    fig.subplots_adjust(top=0.84)
-    finish(fig, "SHAP factor scores: which SMART factors the model relies on",
-           f"Factor score = mean |SHAP value| over the {n_fail} failing drives (Nov 2019): the average size of a "
-           "factor's push on their fail score.\nEach SMART attribute's raw, normalised and trend features are "
-           "summed into one factor.",
-           fig_dir / f"shap_bar_{MODEL}.png")
 
     i = rows.index[(rows["disk_id"] == DISK) & (rows["ds"] == pd.Timestamp(DAY))]
     if len(i):

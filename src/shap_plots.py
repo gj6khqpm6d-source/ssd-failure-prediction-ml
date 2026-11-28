@@ -86,6 +86,11 @@ def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, f
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1, 1.25]})
     shap.plots.bar(g[is_fail], max_display=k, order=order, ax=a1, show=False)
     shap.plots.beeswarm(g, max_display=k, order=order, ax=a2, show=False, plot_size=None)
+    # shap paints every bar and value label the same bright red; a bar is only a magnitude, so use one calm colour
+    for p in a1.patches:
+        p.set_color(BLUE)
+    for t in a1.texts:
+        t.set_color(INK2)
     a1.set_title("Mean |SHAP| on failing drives", loc="left", fontsize=11, color=INK)
     a2.set_title("Every drive (failing and healthy)", loc="left", fontsize=11, color=INK)
     a2.set_yticklabels([])                          # same factor order in both panels: names shown once, left

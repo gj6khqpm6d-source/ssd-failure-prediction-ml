@@ -81,29 +81,31 @@ def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, f
       Fig 4A  bar chart (left) + summary beeswarm (right) side by side
       Fig 6A  supervised clustering heatmap: one column per failing drive, rows = factors' SHAP values"""
     k = g.values.shape[1]
-    # Fig 4A: global importance and its per-drive distribution
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1, 1.25]})
-    shap.plots.bar(g[is_fail], max_display=k, order=order, ax=a1, show=False)
-    shap.plots.beeswarm(g, max_display=k, order=order, ax=a2, show=False, plot_size=None)
-    # shap paints every bar and value label the same bright red; a bar is only a magnitude, so use one calm colour
-    for p in a1.patches:
-        p.set_color(BLUE)
-    for t in a1.texts:
-        t.set_color(INK2)
-    a1.set_title("Mean |SHAP| on failing drives", loc="left", fontsize=11, color=INK)
-    a2.set_title("Every drive (failing and healthy)", loc="left", fontsize=11, color=INK)
-    a2.set_yticklabels([])                          # same factor order in both panels: names shown once, left
-    fig.subplots_adjust(top=0.84, wspace=0.12, left=0.19, right=0.95)
-    finish(fig, f"SHAP summary for {MODEL}: which SMART factors drive the fail score", "",
-           fig_dir / f"shap_summary_{MODEL}.png")
 
-    # Fig 6A: supervised clustering of failing drives by their SHAP values
-    shap.plots.heatmap(g[is_fail], max_display=8, show=False, plot_width=13)
-    fig, ax = plt.gcf(), plt.gcf().axes[0]
-    ax.set_xlabel("Failing drives, ordered by hierarchical clustering of their SHAP values", fontsize=9.5)
-    fig.subplots_adjust(top=0.86)
-    finish(fig, f"SHAP clustering of {int(is_fail.sum())} failing {MODEL} drives: groups that fail for the same "
-                "reason", "", fig_dir / f"shap_heatmap_{MODEL}.png")
+    def save(fig, title, out):           # shap's own look: default font, white background, plain title
+        fig.suptitle(title, fontsize=13, y=1.0)
+        fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.25, facecolor="white")
+        plt.close(fig)
+        print("wrote", out)
+
+    with plt.rc_context(matplotlib.rcParamsDefault):
+        # Fig 4A: global importance and its per-drive distribution
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1, 1.25]})
+        shap.plots.bar(g[is_fail], max_display=k, order=order, ax=a1, show=False)
+        shap.plots.beeswarm(g, max_display=k, order=order, ax=a2, show=False, plot_size=None)
+        a1.set_title("Mean |SHAP| on failing drives", fontsize=12)
+        a2.set_title("Every drive (failing and healthy)", fontsize=12)
+        a2.set_yticklabels([])                      # same factor order in both panels: names shown once, left
+        fig.subplots_adjust(wspace=0.12)
+        save(fig, f"SHAP summary for {MODEL}: which SMART factors drive the fail score",
+             fig_dir / f"shap_summary_{MODEL}.png")
+
+        # Fig 6A: supervised clustering of failing drives by their SHAP values
+        shap.plots.heatmap(g[is_fail], max_display=8, show=False, plot_width=13)
+        fig, ax = plt.gcf(), plt.gcf().axes[0]
+        ax.set_xlabel("Failing drives, ordered by hierarchical clustering of their SHAP values")
+        save(fig, f"Q3  SHAP clustering of {int(is_fail.sum())} failing {MODEL} drives (November model)",
+             fig_dir / f"shap_heatmap_{MODEL}.png")
 
 
 def main():

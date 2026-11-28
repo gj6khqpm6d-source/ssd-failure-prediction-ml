@@ -68,7 +68,8 @@ def by_attribute(e: shap.Explanation, feats: list[str], rows: pd.DataFrame) -> s
 
 def finish(fig, title: str, subtitle: str, out):
     fig.suptitle(title, x=0.01, y=0.995, ha="left", va="top", fontsize=14, fontweight="semibold", color=INK)
-    fig.text(0.01, 0.935, subtitle, ha="left", va="top", fontsize=10, color=INK2)
+    if subtitle:
+        fig.text(0.01, 0.935, subtitle, ha="left", va="top", fontsize=10, color=INK2)
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.25)
     plt.close(fig)
     print("wrote", out)
@@ -169,7 +170,7 @@ def plot_k(cfg, model=MODEL):
     RANDOM = "#9b9a94"
 
     fig, ax = plt.subplots(figsize=(10, 6.0))
-    fig.subplots_adjust(left=0.08, right=0.97, top=0.74, bottom=0.12)
+    fig.subplots_adjust(left=0.08, right=0.97, top=0.84, bottom=0.12)
     ax.set_xscale("log")
     ks = sorted(r["k"].unique())
     ax.set_xlim(4.3, k_all * 1.12)
@@ -191,7 +192,7 @@ def plot_k(cfg, model=MODEL):
                + [Line2D([], [], color=RANDOM, lw=1.6, marker="o", ms=3.5),
                   Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2)))])
     names = ["Four votes combined"] + singles + ["Random features", f"All {k_all} features ({all_val:.3f})"]
-    fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.065, 0.80), ncol=7, frameon=False,
+    fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.065, 0.915), ncol=7, frameon=False,
                fontsize=8.8, handlelength=1.8, columnspacing=1.1, labelcolor=INK2)
 
     # the two points the question is about
@@ -214,11 +215,7 @@ def plot_k(cfg, model=MODEL):
     ax.grid(axis="y", color="#e1e0d9", lw=0.8)
     ax.set_axisbelow(True)
     ax.tick_params(length=0, labelsize=9, colors=MUTED)
-    finish(fig, "Feature selection: combining the four votes ranks failing drives best at 30–45 features",
-           f"{model}, Random Forest retrained for Sep, Oct and Nov 2019 on the top k features of each ranking. "
-           "The four votes beat every single vote at\n10, 30 and 45 features and tie at 15–20; from 60 features up all "
-           "methods converge. k = 45 is only 0.003 above k = 30 — well inside the\nmonth-to-month range (0.058–0.074 at "
-           "k = 30) — so k = 30, fixed before the test months were scored, is kept.",
+    finish(fig, "Feature selection: combining the four votes ranks failing drives best at 30–45 features", "",
            rep / "figures" / f"wefr_k_{model}.png")
 
 

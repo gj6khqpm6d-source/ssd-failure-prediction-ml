@@ -195,11 +195,15 @@ def plot_k(cfg, model=MODEL):
                fontsize=8.8, handlelength=1.8, columnspacing=1.1, labelcolor=INK2)
 
     # the two points the question is about
-    for k, txt, dy in [(30, "k = 30 (fixed in advance)\n0.063", -0.019), (45, "k = 45\n0.066", 0.009)]:
+    # labels sit in the empty band above every line (0.070+), right-aligned left of k=30 and left-aligned
+    # right of k=45, so they never cross a line or each other
+    for k, txt, tx, ha in [(30, "k = 30 (fixed in advance): 0.063", 28.5, "right"),
+                           (45, "k = 45: 0.066", 47.5, "left")]:
         v = float(four.loc[four["k"] == k, "pr_auc"].iloc[0])
         ax.scatter(k, v, s=90, color=BLUE, edgecolor="white", linewidth=2, zorder=6)
-        ax.annotate(txt, (k, v), xytext=(k, v + dy), ha="center", fontsize=9, color=INK, linespacing=1.25,
-                    arrowprops=dict(arrowstyle="-", color=AXIS_C, lw=0.8))
+        ax.annotate(txt, (k, v), xytext=(tx, 0.0735), ha=ha, va="center", fontsize=9, color=INK,
+                    arrowprops=dict(arrowstyle="-", color=AXIS_C, lw=0.8, shrinkA=3, shrinkB=5,
+                                    connectionstyle="angle,angleA=0,angleB=90,rad=0"))
     ax.set_xticks(ks, [str(k) if k != k_all else f"all {k}" for k in ks])
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.set_xlabel("Number of features kept (top k of each ranking, log scale)", fontsize=9.5, color=MUTED)

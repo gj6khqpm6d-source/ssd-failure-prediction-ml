@@ -75,6 +75,49 @@ def finish(fig, title: str, subtitle: str, out):
     print("wrote", out)
 
 
+def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, fig_dir) -> None:
+    """The standard SHAP figures of Lundberg et al. 2020 (Nature Machine Intelligence, 'From local explanations
+    to global understanding with explainable AI for trees'):
+      Fig 4A  bar chart (left) + summary beeswarm (right) side by side
+      Fig 4B  dependence plots: a factor's reading vs its SHAP value, coloured by its strongest interaction
+      Fig 6A  supervised clustering heatmap: one column per failing drive, rows = factors' SHAP values"""
+    k = g.values.shape[1]
+    # Fig 4A: global importance and its per-drive distribution
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1, 1.25]})
+    shap.plots.bar(g[is_fail], max_display=k, order=order, ax=a1, show=False)
+    shap.plots.beeswarm(g, max_display=k, order=order, ax=a2, show=False, plot_size=None)
+    a1.set_title("Mean |SHAP| on failing drives", loc="left", fontsize=11, color=INK)
+    a2.set_title("Every drive (failing and healthy)", loc="left", fontsize=11, color=INK)
+    a2.set_yticklabels([])                          # same factor order in both panels: names shown once, left
+    fig.subplots_adjust(top=0.84, wspace=0.12, left=0.19, right=0.95)
+    finish(fig, f"SHAP summary for {MODEL}: which SMART factors drive the fail score", "",
+           fig_dir / f"shap_summary_{MODEL}.png")
+
+    # Fig 4B: dependence plots for the three strongest factors
+    top = list(order[:3])
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.9))
+    for ax, j in zip(axes, top):
+        shap.plots.scatter(g[:, int(j)], color=g, ax=ax, show=False, dot_size=14, alpha=0.8, hist=False)
+        ax.set_title(g.feature_names[int(j)], loc="left", fontsize=11, color=INK)
+        ax.set_ylabel("SHAP value (push on fail score)", fontsize=9.5)
+        ax.set_xlabel("Reading on that day (raw)", fontsize=9.5)
+        x = g.data[:, int(j)]
+        lo, hi = np.nanpercentile(x, 0.5), np.nanpercentile(x, 99.5)
+        pad = max((hi - lo) * 0.08, 0.5)
+        ax.set_xlim(lo - pad, hi + pad)                # clip the extreme 0.5% so the bulk of drives is readable
+    fig.subplots_adjust(top=0.80, wspace=0.6, left=0.06, right=0.96, bottom=0.16)
+    finish(fig, "SHAP dependence: where each factor's risk jumps (reading vs its SHAP value)", "",
+           fig_dir / f"shap_dependence_{MODEL}.png")
+
+    # Fig 6A: supervised clustering of failing drives by their SHAP values
+    shap.plots.heatmap(g[is_fail], max_display=8, show=False, plot_width=13)
+    fig, ax = plt.gcf(), plt.gcf().axes[0]
+    ax.set_xlabel("Failing drives, ordered by hierarchical clustering of their SHAP values", fontsize=9.5)
+    fig.subplots_adjust(top=0.86)
+    finish(fig, f"SHAP clustering of {int(is_fail.sum())} failing {MODEL} drives: groups that fail for the same "
+                "reason", "", fig_dir / f"shap_heatmap_{MODEL}.png")
+
+
 def main():
     cfg = load_config()
     fig_dir = ROOT / cfg["paths"]["reports"] / "week3" / "figures"
@@ -117,6 +160,8 @@ def main():
                fig_dir / f"shap_waterfall_{MODEL}_{DISK}.png")
     else:
         print(f"drive {DISK} on {DAY} is not among the explained rows")
+
+    paper_figures(g, is_fail, order, fig_dir)
 
     # ---- four votes: plain bar chart with 95% bootstrap intervals
     r = pd.read_csv(ROOT / cfg["paths"]["reports"] / "week2" / "experiment_wefr_ci.csv")

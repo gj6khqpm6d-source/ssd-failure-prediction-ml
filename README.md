@@ -16,7 +16,7 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 
 <img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC against the number of features kept (5 to 111); the four votes combined (bold blue) beat every single vote (Pearson, Spearman, RF importance, XGBoost gain) and random features at 10, 30 and 45 features, tie at 15 to 20, and all methods converge from 60 features at the all-features level 0.062" width="860" />
 
-<img src="reports/week3/figures/shap_bar_MB1.png" alt="SHAP factor scores on 222 failing MB1 drives in Nov 2019: runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, wear-range delta 0.03, data written 0.03, power-on hours 0.02, others 0.01 or less" width="860" />
+<img src="reports/week3/figures/shap_summary_MB1.png" alt="SHAP summary for MB1: bar chart of mean absolute SHAP on failing drives next to a beeswarm of every drive; runtime bad blocks, reallocated sectors and unused reserved blocks lead" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
 
 </div>
@@ -64,9 +64,25 @@ Reproduce: `python -m src.experiment_wefr_k --models MB1` → [experiment_wefr_k
 
 A Random Forest gives one number per drive. SHAP splits that number exactly into one contribution per feature: *score = average drive + Σ factor contributions*. Summing the raw, normalised and trend features of each SMART attribute (allowed, because SHAP is additive) gives every factor a **score** for every drive. Feature importance from the trees (MDI) only says what matters on average; SHAP says what matters *for this drive, today*, and in which direction.
 
-**Across all drives:** the SHAP summary (beeswarm) below has one dot per drive per factor for November 2019; the factor-score bar chart at the top averages the size of each push over the failing drives. The table covers all three test months, every failing drive on its highest-score day, explained by that month's saved model.
+SHAP results are shown in the standard figures of Lundberg et al., *From local explanations to global understanding with explainable AI for trees* (Nature Machine Intelligence, 2020): a bar + summary plot (their Fig. 4A), dependence plots (Fig. 4B) and a supervised-clustering heatmap (Fig. 6A), plus a waterfall for one drive. All are for MB1, November 2019, explained by the saved November model.
 
-<p align="center"><img src="reports/week3/figures/shap_beeswarm_MB1.png" alt="SHAP beeswarm for MB1, Nov 2019: drives with any runtime bad blocks or reallocated sectors (red) are pushed +0.2 to +0.3 toward failure, drives with none (blue) sit just below zero; wear, workload and age factors push less than 0.1 either way" width="100%" /></p>
+**Summary — which factors drive the score** (left: average push on failing drives; right: one dot per drive, colour = reading):
+
+<p align="center"><img src="reports/week3/figures/shap_summary_MB1.png" alt="SHAP summary for MB1: bar chart of mean absolute SHAP on failing drives (runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, then wear-range delta, data written, power-on hours) next to a beeswarm where drives with high bad-block and reallocated-sector readings are pushed +0.2 to +0.3 toward failure" width="100%" /></p>
+
+**Dependence — where each factor's risk jumps** (reading on the x-axis, its SHAP value on the y-axis, colour = the factor it interacts with most):
+
+<p align="center"><img src="reports/week3/figures/shap_dependence_MB1.png" alt="SHAP dependence plots: runtime bad blocks and reallocated sectors push about -0.01 at a reading of 0 and +0.2 to +0.3 at a reading of 2; unused reserved blocks push +0.15 to +0.22 only for drives that also have reallocated sectors" width="100%" /></p>
+
+The risk is a step, not a slope: a drive with **0** runtime bad blocks or reallocated sectors is pushed slightly toward healthy (−0.01); at **2** it is pushed +0.2 to +0.3. Spare-block use (SMART 180) only raises the score on drives that also have reallocated sectors (purple dots) — the model has learned that these counters move together when NAND blocks fail.
+
+**Clustering — groups of failing drives that fail for the same reason** (one column per failing drive, ordered by hierarchical clustering of their SHAP values; the line on top is the fail score):
+
+<p align="center"><img src="reports/week3/figures/shap_heatmap_MB1.png" alt="SHAP clustering heatmap of 222 failing MB1 drives: a left group of about 73 drives with strong red bad-block, reallocated-sector and spare-block contributions and high fail scores, and a right group of about 150 drives with only weak wear and workload contributions and low scores" width="100%" /></p>
+
+Two groups appear without being told: **73 of 222** failing drives carry the bad-block / reallocated-sector signature and get high scores (75 were caught by the ALARM); the other ~150 show only weak wear and workload pushes and look healthy to SMART.
+
+**Across the three test months** — the same factors, split by whether the ALARM caught the drive (every failing drive on its highest-score day, each month's saved model):
 
 | SMART factor | Score on **caught** failing drives (167) | on **missed** failing drives (345) | on healthy drives | Main reason for caught drives |
 |---|:---:|:---:|:---:|:---:|
@@ -85,7 +101,7 @@ A Random Forest gives one number per drive. SHAP splits that number exactly into
 
 Every alarm in the monthly report lists its top three factors the same way, so an engineer can check them against the drive's own counters.
 
-Reproduce: `python -m src.shap_factors --model MB1` → [shap_factors_MB1.csv](reports/week3/shap_factors_MB1.csv) (one row per factor); each failing drive's top three factors go to `reports/week3/shap_drives_MB1.csv` (local only: it lists drive IDs); charts: `python -m src.shap_plots` (standard `shap` beeswarm, bar and waterfall plots, and the four-vote bar chart). Both use the saved monthly models; nothing is retrained.
+Reproduce: `python -m src.shap_factors --model MB1` → [shap_factors_MB1.csv](reports/week3/shap_factors_MB1.csv) (one row per factor); each failing drive's top three factors go to `reports/week3/shap_drives_MB1.csv` (local only: it lists drive IDs); charts: `python -m src.shap_plots` (standard `shap` summary, dependence, clustering-heatmap and waterfall plots, and the four-vote bar chart). Both use the saved monthly models; nothing is retrained.
 ### 3. SHAP failure modes: drives that fail for the same reason have similar factor scores
 
 For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.

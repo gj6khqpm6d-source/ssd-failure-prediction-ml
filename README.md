@@ -14,7 +14,7 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 |:---:|:---:|:---:|:---:|
 | PR-AUC gain from combining the<br />four votes vs any single vote | gain vs 30 random features<br />(95% intervals above zero) | SHAP factor score on caught failing<br />drives; ~0 on missed and healthy | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC and F0.5 against the number of features kept (5 to 111) for the four votes combined, each single vote and random features; the four votes give the best PR-AUC from 10 to 45 features, all methods converge from 60 features, F0.5 lines cross within noise" width="860" />
+<img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC against the number of features kept (5 to 111); the four votes combined (blue, with its month-to-month range) beat every single vote at 10, 30 and 45 features, tie at 15 to 20, and all methods converge from 60 features at the all-features level 0.062" width="860" />
 
 <img src="reports/week3/figures/shap_bar_MB1.png" alt="SHAP factor scores on 222 failing MB1 drives in Nov 2019: runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, wear-range delta 0.03, data written 0.03, power-on hours 0.02, others 0.01 or less" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
@@ -39,7 +39,7 @@ The paper's feature selection (WEFR) ranks every feature with four methods — |
 
 - **The four votes give the best ranking at 10, 30 and 45 features** — at 30 features 0.063 vs 0.055–0.058 for any single vote and 0.054 for random; at 45 features 0.066 (tied for the highest value of any method), above using all 111 (0.062). At 15–20 features they are level with the best single vote and with random features (0.050–0.053).
 - **With very few features (5) a single vote is better**, and **from 60 features up every method converges**: once most features are kept, which ones are dropped hardly matters.
-- **F0.5 at a fixed threshold** (the paper's metric, right panel) does not separate the methods: the same 111 features scored 0.666 here and 0.645 in an earlier run with a different column order, so differences of about ±0.02 are noise. The paper reports up to +22% F0.5 over all features; on this data and this metric that gain does not appear.
+- **F0.5 at a fixed threshold** (the paper's metric; in [experiment_wefr_k.csv](reports/week2/experiment_wefr_k.csv)) does not separate the methods: the same 111 features scored 0.666 here and 0.645 in an earlier run with a different column order, so differences of about ±0.02 are noise. The paper reports up to +22% F0.5 over all features; on this data and this metric that gain does not appear.
 
 **At 30 features, with confidence intervals:** the change in PR-AUC from using the four votes, with a 95% interval from 300 bootstrap resamples of drives (paired: every feature set is scored on the same drives; PR-AUC pooled over the three months, so values differ slightly from the table above).
 

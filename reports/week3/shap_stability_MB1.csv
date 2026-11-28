@@ -1,0 +1,12 @@
+,"2019-09 model
+(caught 45)","2019-10 model
+(caught 47)","2019-11 model
+(caught 75)"
+Unused reserved blocks (180),0.1876,0.1851,0.1857
+Runtime bad blocks (183),0.2315,0.1926,0.2554
+Reallocated sectors (5),0.2094,0.2729,0.2234
+Power-on hours (9),0.0597,0.0496,0.0333
+Data written (241),0.034,0.0294,0.0242
+Wear-range delta (177),0.0277,0.0278,0.0243
+Data read (242),0.0021,0.0126,0.0136
+Temperature (194),-0.0004,0.0012,-0.0

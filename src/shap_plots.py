@@ -75,67 +75,10 @@ def finish(fig, title: str, subtitle: str, out):
     print("wrote", out)
 
 
-def dependence_groups(g: shap.Explanation, fig_dir) -> None:
-    """What the standard dependence plots (Lundberg et al. Fig 4B) show, in one readable chart.
-
-    The three-panel scatter version was hard to read: every panel had its own x scale (0-2 defects vs ~6,500
-    spare blocks), the colour was a third variable, and on MB1 SMART 183 and SMART 5 are the same counter
-    (identical in every row), so two panels were copies. Here there is ONE axis, the SHAP push on the fail
-    score, and drives are split into the groups the scatter plots revealed:
-      bad blocks       SHAP of SMART 183 + SMART 5 (additive, so their sum is the push of the shared counter),
-                       drives with 0 vs 2 or more
-      spare blocks     SHAP of SMART 180, drives with no remapped sectors vs drives that already have some"""
-    col = {a: next(i for i, n in enumerate(g.feature_names) if n.endswith(f"(SMART {a})")) for a in ("183", "5", "180")}
-    bad = g.data[:, col["183"]] > 0
-    remapped = g.data[:, col["5"]] > 0
-    push_bad = g.values[:, col["183"]] + g.values[:, col["5"]]
-    push_spare = g.values[:, col["180"]]
-    rows = [  # (group heading, row label, values, highlighted)
-        ("Bad blocks (SMART 183 / 5, one counter on MB1)", "0 bad blocks", push_bad[~bad], False),
-        ("Bad blocks (SMART 183 / 5, one counter on MB1)", "2 or more bad blocks", push_bad[bad], True),
-        ("Spare blocks left (SMART 180)", "no blocks remapped yet", push_spare[~remapped], False),
-        ("Spare blocks left (SMART 180)", "blocks already remapped", push_spare[remapped], True),
-    ]
-    ys = [3.6, 2.6, 1.0, 0.0]                                    # gap between the two groups
-    rng = np.random.default_rng(0)
-    fig, ax = plt.subplots(figsize=(11, 4.7))
-    fig.subplots_adjust(left=0.27, right=0.86, top=0.89, bottom=0.17)
-    for (head, label, v, hot), y in zip(rows, ys):
-        c = BLUE if hot else NEUTRAL_MARK
-        ax.scatter(v, y + rng.uniform(-0.28, 0.28, len(v)), s=12, color=c, alpha=0.55, linewidth=0, zorder=3)
-        med = float(np.median(v))
-        ax.plot([med, med], [y - 0.36, y + 0.36], color=INK, lw=2.2, zorder=4, solid_capstyle="round")
-        ax.text(1.01, y, f"median {med:+.2f}", transform=ax.get_yaxis_transform(), va="center", fontsize=9.5,
-                color=INK, fontweight="semibold" if hot else "normal")
-        ax.text(-0.02, y, f"{label}  (n = {len(v):,})", transform=ax.get_yaxis_transform(), ha="right",
-                va="center", fontsize=10, color=INK2)
-    for head, y in [(rows[0][0], 4.35), (rows[2][0], 1.75)]:
-        ax.text(-0.02, y, head, transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=10.5,
-                color=INK, fontweight="semibold")
-    ax.axvline(0, color=AXIS_C, lw=1.0, zorder=1)
-    ax.set_ylim(-0.6, 4.7)
-    ax.set_yticks([])
-    for s in ("top", "right", "left"):
-        ax.spines[s].set_visible(False)
-    ax.spines["bottom"].set_color(AXIS_C)
-    ax.tick_params(labelsize=9, colors=MUTED, length=0)
-    ax.grid(axis="x", color="#e1e0d9", lw=0.8)
-    ax.set_axisbelow(True)
-    ax.set_xlabel("SHAP value: how much this factor pushes the drive's fail score", fontsize=10, color=INK2)
-    lo, hi = ax.get_xlim()
-    ax.text(0, -1.25, "← toward healthy    |    toward fail →", ha="center", va="top", fontsize=9, color=MUTED,
-            transform=ax.transData, clip_on=False)
-    ax.text(1.01, 4.35, "one dot = one drive-day", transform=ax.get_yaxis_transform(), va="center", fontsize=8.5,
-            color=MUTED)
-    finish(fig, "SHAP dependence: the first bad blocks switch the failure risk on", "",
-           fig_dir / f"shap_dependence_{MODEL}.png")
-
-
 def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, fig_dir) -> None:
     """The standard SHAP figures of Lundberg et al. 2020 (Nature Machine Intelligence, 'From local explanations
     to global understanding with explainable AI for trees'):
       Fig 4A  bar chart (left) + summary beeswarm (right) side by side
-      Fig 4B  dependence plots: a factor's reading vs its SHAP value, coloured by its strongest interaction
       Fig 6A  supervised clustering heatmap: one column per failing drive, rows = factors' SHAP values"""
     k = g.values.shape[1]
     # Fig 4A: global importance and its per-drive distribution
@@ -153,8 +96,6 @@ def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, f
     fig.subplots_adjust(top=0.84, wspace=0.12, left=0.19, right=0.95)
     finish(fig, f"SHAP summary for {MODEL}: which SMART factors drive the fail score", "",
            fig_dir / f"shap_summary_{MODEL}.png")
-
-    dependence_groups(g, fig_dir)
 
     # Fig 6A: supervised clustering of failing drives by their SHAP values
     shap.plots.heatmap(g[is_fail], max_display=8, show=False, plot_width=13)

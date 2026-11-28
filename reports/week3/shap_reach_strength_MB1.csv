@@ -1,0 +1,12 @@
+factor,share_of_failing_drives,median_push_when_acting,share_of_caught,share_of_missed
+Unused reserved blocks (180),0.346,0.187,0.988,0.035
+Runtime bad blocks (183),0.346,0.233,0.988,0.035
+Reallocated sectors (5),0.346,0.234,0.988,0.035
+Power-on hours (9),0.246,0.066,0.395,0.174
+Data written (241),0.219,0.07,0.18,0.238
+Wear-range delta (177),0.207,0.063,0.048,0.284
+Data read (242),0.025,0.066,0.012,0.032
+Temperature (194),0.002,0.051,0.0,0.003
+CRC errors (199),0.002,0.293,0.0,0.003
+Airflow temperature (190),0.0,0.0,0.0,0.0
+Power cycles (12),0.0,0.0,0.0,0.0

@@ -52,5 +52,10 @@ reports/monthly/*/*
 !reports/week3/failure_modes_*_monthly.csv
 !reports/week2/experiment_wefr_ci.csv
 !reports/week3/shap_factors_*.csv
+!reports/week3/shap_reach_strength_*.csv
+!reports/week3/shap_outcomes_*.csv
+!reports/week3/shap_false_alarms_*.csv
+!reports/week3/shap_groups_*.csv
+!reports/week3/shap_stability_*.csv
 !reports/week2/experiment_wefr_k.csv
 !reports/week2/experiment_wefr_k_by_month.csv

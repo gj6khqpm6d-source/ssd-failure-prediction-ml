@@ -1,0 +1,6 @@
+month,score,threshold,reading_r_183,reading_r_5,reading_r_180,factor_1,push_1,factor_2,push_2,factor_3,push_3
+2019-09,0.698,0.6,2.0,2.0,6507.0,Reallocated sectors (5),0.182,Runtime bad blocks (183),0.176,Unused reserved blocks (180),0.121
+2019-10,0.651,0.643,2.0,2.0,6507.0,Reallocated sectors (5),0.19,Runtime bad blocks (183),0.156,Unused reserved blocks (180),0.132
+2019-11,0.515,0.503,0.0,0.0,6547.0,Data written (241),0.127,Wear-range delta (177),0.104,Data read (242),0.103
+2019-11,0.614,0.503,0.0,0.0,6560.0,Data written (241),0.164,Data read (242),0.133,Wear-range delta (177),0.105
+2019-11,0.686,0.503,2.0,2.0,6507.0,Reallocated sectors (5),0.198,Runtime bad blocks (183),0.164,Unused reserved blocks (180),0.143

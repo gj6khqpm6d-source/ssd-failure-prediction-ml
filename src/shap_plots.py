@@ -99,18 +99,47 @@ def paper_figures(g: shap.Explanation, is_fail: np.ndarray, order: np.ndarray, f
            fig_dir / f"shap_summary_{MODEL}.png")
 
     # Fig 4B: dependence plots for the three strongest factors
+    # Drawn with plain matplotlib rather than shap.plots.scatter: shap puts a full-height vertical colour bar
+    # beside each panel, which reads like a second y-axis. Here the colour key is a short horizontal bar under
+    # each panel. The colour attribute is the one shap would pick (strongest approximate interaction).
     top = list(order[:3])
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.9))
+    rng = np.random.default_rng(0)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5.4))
     for ax, j in zip(axes, top):
-        shap.plots.scatter(g[:, int(j)], color=g, ax=ax, show=False, dot_size=14, alpha=0.8, hist=False)
-        ax.set_title(g.feature_names[int(j)], loc="left", fontsize=11, color=INK)
-        ax.set_ylabel("SHAP value (push on fail score)", fontsize=9.5)
-        ax.set_xlabel("Reading on that day (raw)", fontsize=9.5)
-        x = g.data[:, int(j)]
+        j = int(j)
+        x, y = g.data[:, j], g.values[:, j]
+        c_idx = int(shap.utils.approximate_interactions(j, g.values, g.data)[0])
+        c = g.data[:, c_idx]
+        vmin, vmax = np.nanpercentile(c, 5), np.nanpercentile(c, 95)
+        if vmin == vmax:
+            vmin, vmax = np.nanmin(c), np.nanmax(c)
+        xs = x.astype(float)
+        discrete = np.allclose(xs[~np.isnan(xs)] % 1, 0) and len(np.unique(xs[~np.isnan(xs)])) < 30
+        if discrete:
+            xs = xs + rng.uniform(-0.3, 0.3, len(xs))   # small whole-number counts: spread dots sideways
+            ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
+        sc = ax.scatter(xs, y, c=np.clip(c, vmin, vmax), cmap=shap.plots.colors.red_blue, vmin=vmin, vmax=vmax,
+                        s=14, alpha=0.8, linewidth=0)
+        ax.axhline(0, color=AXIS_C, lw=0.8, ls=(0, (1, 2)), zorder=0)
+        ax.set_title(g.feature_names[j], loc="left", fontsize=11, color=INK)
+        ax.set_ylabel("SHAP value (push on fail score)", fontsize=9.5, color=INK2)
+        ax.set_xlabel("Reading on that day (raw)", fontsize=9.5, color=INK2)
         lo, hi = np.nanpercentile(x, 0.5), np.nanpercentile(x, 99.5)
         pad = max((hi - lo) * 0.08, 0.5)
         ax.set_xlim(lo - pad, hi + pad)                # clip the extreme 0.5% so the bulk of drives is readable
-    fig.subplots_adjust(top=0.80, wspace=0.6, left=0.06, right=0.96, bottom=0.16)
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.tick_params(labelsize=9, colors=MUTED)
+        # colour key: short horizontal bar below the x-axis label, clearly not an axis of the plot
+        cax = ax.inset_axes([0.42, -0.30, 0.58, 0.035])
+        cb = fig.colorbar(sc, cax=cax, orientation="horizontal")
+        cb.outline.set_visible(False)
+        cb.set_ticks([])
+        for xpos, ha, txt in [(0, "left", f"{vmin:,.0f} (low)"), (1, "right", f"{vmax:,.0f} (high)")]:
+            cax.text(xpos, -0.6, txt, transform=cax.transAxes, ha=ha, va="top", fontsize=8, color=MUTED)
+        ax.text(0.40, -0.30 + 0.0175, f"Dot colour: {g.feature_names[c_idx]}", transform=ax.transAxes,
+                ha="right", va="center", fontsize=8.5, color=INK2)
+    fig.subplots_adjust(top=0.82, wspace=0.28, left=0.05, right=0.98, bottom=0.27)
     finish(fig, "SHAP dependence: where each factor's risk jumps (reading vs its SHAP value)", "",
            fig_dir / f"shap_dependence_{MODEL}.png")
 

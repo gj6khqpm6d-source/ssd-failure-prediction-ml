@@ -66,29 +66,37 @@ A Random Forest gives one number per drive. SHAP splits that number exactly into
 
 The analysis follows the reasoning of Lundberg et al., *From local explanations to global understanding with explainable AI for trees* (Nature Machine Intelligence, 2020): start from a question about the model and answer it with many per-drive explanations. Every question here is about what the model actually did on MB1 in the three test months (Sep–Nov 2019, each month's saved model, nothing retrained): **167 failing drives caught, 345 missed, 5 false alarms**. One row per drive: failing drives on their highest-score day, 1,500 random healthy drive-days per month as the reference.
 
-**Q1 — Which factors drive the fail score?** (left: average push on failing drives; right: one dot per drive, colour = reading; November model)
+**Q1 — Which factors drive the fail score of failing drives?** (beeswarm: one dot per failing drive and factor; x = how much that factor pushes the drive's score; colour = the factor's reading that day, red = high)
 
-<p align="center"><img src="reports/week3/figures/shap_summary_MB1.png" alt="SHAP summary for MB1: bar chart of mean absolute SHAP on failing drives (runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, then wear-range delta, data written, power-on hours) next to a beeswarm where drives with high bad-block and reallocated-sector readings are pushed +0.2 to +0.3 toward failure" width="100%" /></p>
+<p align="center"><img src="reports/week3/figures/shap_q1_beeswarm_MB1.png" alt="SHAP beeswarm of 512 failing MB1 drives: reallocated sectors, runtime bad blocks and unused reserved blocks split into a cluster at about -0.01 and a cluster of red dots at +0.15 to +0.32; power-on hours, data written, wear-range delta and data read spread between -0.1 and +0.1" width="100%" /></p>
 
-An average hides whether a factor pushes many drives a little or a few drives a lot. Lundberg et al. make the same point for their summary plots (magnitude and prevalence should not be mixed into one number), so the second chart separates them:
+A beeswarm shows both how *hard* a factor pushes and how *many* drives it pushes, which an average mixes into one number (the point Lundberg et al. make about summary plots). Measured on the 512 failing drives:
 
-<p align="center"><img src="reports/week3/figures/shap_reach_strength_MB1.png" alt="Reach vs strength of each SHAP factor on 512 failing MB1 drives: the bad-block signal (SMART 183 + 5 + 180) acts on 35% of failing drives with a median push of +0.66; data written, wear-range delta and power-on hours act on 21-25% with a push of only about +0.07; data read on 3%" width="100%" /></p>
-
-- **One decisive signal.** When a NAND block wears out, the controller retires it (SMART 183, runtime bad blocks), remaps its data (SMART 5, reallocated sectors) and uses a spare block (SMART 180 goes down). On MB1 the three counters move on exactly the same drives, so they are one signal. It acts on **35%** of failing drives and then pushes the score by a median **+0.66** — on its own enough to cross the alarm threshold (0.50–0.64).
-- **Several weak ones.** Data written, wear-range delta and power-on hours each act on 21–25% of failing drives but push only about **+0.07**. Added up they rarely reach the threshold.
+- **One decisive signal.** When a NAND block wears out, the controller retires it (SMART 183, runtime bad blocks), remaps its data (SMART 5, reallocated sectors) and uses a spare block (SMART 180 goes down). On MB1 the three counters move on exactly the same drives, so they are one signal. It acts on **35%** of failing drives (the separate cluster on the right of the top three rows) and then pushes the score by a median **+0.66** in total — on its own enough to cross the alarm threshold (0.50–0.64).
+- **Several weak ones.** Power-on hours, data written and wear-range delta push 21–25% of failing drives by more than 0.05, but only by about **+0.07**. Added up they rarely reach the threshold.
 - This explains the recall: the model catches roughly the third of failing drives that show the bad-block signal.
 
-**Q2 — What separates the model's outcomes?** (mean push per factor in each outcome group, all three months)
+**Q2 — What separates the model's outcomes?** (mean SHAP value per factor in each outcome group, all three months; right = pushes toward fail)
 
-<p align="center"><img src="reports/week3/figures/shap_outcomes_MB1.png" alt="Mean SHAP push per factor by outcome for MB1: caught drives +0.19 to +0.23 on the three bad-block factors and score 0.85; missed drives about 0 on them and score 0.16; early alarms and false alarms +0.07 to +0.11 on bad blocks plus data written and read, scores 0.66 and 0.63; healthy drives about -0.01 and score 0.08" width="100%" /></p>
+<p align="center"><img src="reports/week3/figures/shap_q2_outcomes_MB1.png" alt="Mean SHAP value per factor by outcome for MB1: caught drives +0.19 to +0.23 on reallocated sectors, runtime bad blocks and unused reserved blocks; missed and healthy drives slightly below 0 on them; false alarms +0.08 to +0.11 on the same factors plus +0.06 to +0.08 on data written and data read" width="100%" /></p>
 
-- **Caught vs missed is one factor family.** The bad-block signal acts on 99% of caught drives and on 3.5% of missed drives. On missed drives it is silent (≈ 0, like healthy drives) and only the weak wear and age factors push (+0.02 to +0.03), so their score stays at 0.16. The misses are not a modelling error: those drives look healthy to SMART.
+- **Caught vs missed is one factor family.** The bad-block signal acts on 99% of caught drives and on 3.5% of missed drives. On missed drives it is silent (slightly below 0, like healthy drives) and only the weak wear and age factors push (+0.02 to +0.03), so their score stays at 0.16 on average. The misses are not a modelling error: those drives look healthy to SMART.
 - **The 5 false alarms are 3 drives**, each explained from its own SHAP values:
   - **One drive alarmed in all three months** (Sep, Oct, Nov). It has 2 bad blocks, and the bad-block signal is its top push every month — the same signature as caught drives. It had not failed by the end of the data (31 Dec 2019). Its bad blocks appeared and then stopped growing; SMART cannot tell this drive from one about to fail.
   - **Two November alarms with no bad blocks.** Their pushes come from workload: data written, data read and wear-range delta (+0.10 to +0.16 each). This is a different, weaker reason for alarm; with one month of follow-up left in the data, it is too early to say whether they fail later.
 - **2 early alarms** (score above the threshold, failure 36 and 46 days later, outside the 30-day label): one with 46 bad blocks, one pushed by workload. These count as false alarms in the metrics but the alarm was right.
 
-Per alarm: [shap_false_alarms_MB1.csv](reports/week3/shap_false_alarms_MB1.csv) (no drive IDs).
+**How the score is built, drive by drive** (decision plot, November model: each line is one drive, starting at the average score at the bottom and adding one factor per row; dashed = false alarms):
+
+<p align="center"><img src="reports/week3/figures/shap_q2_decision_MB1.png" alt="SHAP decision plot for the November MB1 model: lines for 222 failing drives and 3 false alarms; most lines stay near 0.1 to 0.3 until the top three rows, where the bad-block drives jump past the alarm threshold of 0.50 to about 1.0; two dashed false-alarm lines cross the threshold through data written, data read and wear-range delta" width="100%" /></p>
+
+The decision plot shows where each drive's score is decided. Most lines stay between 0.1 and 0.3 through the six weaker factors; the bad-block drives jump past the 0.50 threshold only in the top three rows. Two of the dashed false alarms are the exception: they cross the threshold through workload factors instead.
+
+**Three single drives** (waterfalls, November model: from the average score E[f(X)] = 0.091 to each drive's own score f(x); the number left of each factor is its reading that day):
+
+<p align="center"><img src="reports/week3/figures/shap_q2_waterfalls_MB1.png" alt="Three SHAP waterfalls: a caught drive with 2 bad blocks, pushed +0.30, +0.25 and +0.21 by bad blocks, reallocated sectors and spare blocks to a score of 0.98, failed the next day; a typical missed drive with 0 bad blocks, pushed only +0.04 by wear-range delta and +0.03 by data written to 0.14; a false alarm with 2 bad blocks, pushed +0.20, +0.16 and +0.14 by the same three factors to 0.69, never failed in the data" width="100%" /></p>
+
+The caught drive and the false alarm look the same to the model: 2 bad blocks, the same three factors, similar pushes. The missed drive has 0 bad blocks and nothing for the model to act on. Every alarm in the monthly report lists its top three factors the same way, so an engineer can check them against the drive's own counters. Per alarm: [shap_false_alarms_MB1.csv](reports/week3/shap_false_alarms_MB1.csv) (no drive IDs).
 
 **Q3 — Do failing drives fall into groups?** (one column per failing drive in November, ordered by hierarchical clustering of their SHAP values; the line on top is the fail score)
 
@@ -105,19 +113,13 @@ The model is a reliable detector for the first group and blind to the second. Th
 
 **Q4 — Are the reasons stable over time?** Lundberg et al. monitor SHAP over a deployment to find drift. Here: why caught drives were caught, in each monthly model.
 
-<p align="center"><img src="reports/week3/figures/shap_stability_MB1.png" alt="SHAP stability for MB1: on caught drives the bad-block factors push +0.19 to +0.27 in each of the Sep, Oct and Nov models; power-on hours +0.03 to +0.06; the other factors 0.03 or less" width="78%" /></p>
+<p align="center"><img src="reports/week3/figures/shap_q4_stability_MB1.png" alt="Mean SHAP value on caught drives per monthly model for MB1: runtime bad blocks +0.23, +0.19, +0.26; reallocated sectors +0.21, +0.27, +0.22; unused reserved blocks +0.19 in all three; power-on hours +0.06, +0.05, +0.03; the other factors 0.03 or less" width="100%" /></p>
 
 The same three factors carry the alarm in every monthly model (+0.19 to +0.27 each), and nothing else gains weight. The explanation is a property of how MB1 drives fail, not of one month's training data.
 
-**For one drive** — drive 1991, alarmed on 14 Nov 2019, failed the next day:
-
-<p align="center"><img src="reports/week3/figures/shap_waterfall_MB1_1991.png" alt="SHAP waterfall for drive 1991 on 14 Nov 2019: from the average score 0.091 to 0.98; unused reserved blocks +0.14, runtime bad blocks +0.11, reallocated sectors +0.11, their normalised and 30-day-change features +0.04 to +0.08 each, 21 other features +0.18" width="100%" /></p>
-
-Every alarm in the monthly report lists its top three factors the same way, so an engineer can check them against the drive's own counters.
-
 **Limits.** SHAP shows what the model learned from correlations in SMART, not what causes a failure (the `shap` documentation makes the same warning). The SMART attribute names are the common interpretation; Alibaba publishes only attribute IDs.
 
-Reproduce: `python -m src.shap_analysis` → Q1–Q4 tables in [reports/week3](reports/week3/) (`shap_reach_strength_MB1.csv`, `shap_outcomes_MB1.csv`, `shap_false_alarms_MB1.csv`, `shap_groups_MB1.csv`, `shap_stability_MB1.csv`) and charts; the per-drive table stays local (it lists drive IDs). `python -m src.shap_plots` draws the summary, heatmap and waterfall. All use the saved monthly models; nothing is retrained.
+Reproduce: `python -m src.shap_analysis` → Q1–Q4 tables in [reports/week3](reports/week3/) (`shap_reach_strength_MB1.csv`, `shap_outcomes_MB1.csv`, `shap_false_alarms_MB1.csv`, `shap_groups_MB1.csv`, `shap_stability_MB1.csv`); the per-drive table stays local (it lists drive IDs). `python -m src.shap_charts` draws the Q1, Q2 and Q4 charts; `python -m src.shap_plots` the summary and the clustering heatmap. All use the saved monthly models; nothing is retrained.
 ### 3. SHAP failure modes: drives that fail for the same reason have similar factor scores
 
 For every failed drive, take its SHAP vector on its last day and cluster (k-means, k by silhouette). Each cluster is a failure mode, described by its top factors and by *when* its failures happened.

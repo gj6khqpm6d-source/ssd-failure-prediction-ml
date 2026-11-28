@@ -1,7 +1,7 @@
 """SHAP analysis of the model's real results (MB1, test months Sep / Oct / Nov 2019).
 
     python -m src.shap_analysis            (after run.py has saved the monthly models)
-    python -m src.shap_analysis --plot     (redraw the charts from the saved SHAP table)
+    python -m src.shap_analysis --plot     (redo the tables from the saved SHAP table)
 
 The steps follow the reasoning of Lundberg et al. 2020 ("From local explanations to global understanding
 with explainable AI for trees", Nature Machine Intelligence): start from a question about the model, answer
@@ -24,7 +24,7 @@ SHAP values of one SMART attribute's raw, normalised and window features are sum
 
 Outputs (aggregates only, no drive IDs, in reports/week3/):
   shap_reach_strength_MB1.csv, shap_outcomes_MB1.csv, shap_false_alarms_MB1.csv, shap_groups_MB1.csv,
-  shap_stability_MB1.csv and four figures. The per-drive table stays local (data/processed/).
+  shap_stability_MB1.csv. The per-drive table stays local (data/processed/); src.shap_charts draws the charts.
 """
 import argparse
 
@@ -76,39 +76,21 @@ def explain_month(t: pd.DataFrame, month: str, cfg: dict, rng) -> pd.DataFrame:
     rows = pd.concat([fail, early.assign(group="early alarm"), false.assign(group="false alarm"),
                       healthy.assign(group="healthy")], ignore_index=True)
     X = pd.DataFrame(pipe[:-1].transform(rows[feats]), columns=feats)
-    sv = shap.TreeExplainer(pipe[-1]).shap_values(X.to_numpy(), check_additivity=False)
+    ex = shap.TreeExplainer(pipe[-1])
+    sv = ex.shap_values(X.to_numpy(), check_additivity=False)
     sv = sv[1] if isinstance(sv, list) else (sv[:, :, 1] if np.ndim(sv) == 3 else sv)
+    base = ex.expected_value
+    base = float(base[1] if np.ndim(base) else base)              # average fail score of this month's model
     by_attr = pd.DataFrame(sv, columns=feats).T.groupby(lambda f: f.split("_")[1]).sum().T
     by_attr.columns = [f"smart_{c}" for c in by_attr.columns]
-    raw = rows[[c for c in ("r_183", "r_5", "r_180") if c in rows]].add_prefix("reading_")
-    meta = rows[["disk_id", "ds", "group", "score", "days_to_failure", "lead_days"]].assign(month=month, threshold=thr)
+    # each attribute's reading that day (raw if the data has it, else normalised): the colour in the shap plots
+    raw = pd.DataFrame({f"reading_{a}": rows[f"r_{a}"] if f"r_{a}" in rows else rows[f"n_{a}"]
+                        for a in sorted({f.split("_")[1] for f in feats}, key=int)})
+    meta = rows[["disk_id", "ds", "group", "score", "days_to_failure", "lead_days"]].assign(
+        month=month, threshold=thr, base_value=base)
     print(f"  {month}: " + ", ".join(f"{g} {int((rows['group'] == g).sum())}" for g in GROUPS), flush=True)
     return pd.concat([meta.reset_index(drop=True), raw.reset_index(drop=True), by_attr.reset_index(drop=True)], axis=1)
 
-
-def style(ax):
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    ax.spines["left"].set_color(AXIS)
-    ax.spines["bottom"].set_color(AXIS)
-    ax.tick_params(length=0, labelsize=9, colors=MUTED)
-
-
-def table_heatmap(ax, m: pd.DataFrame, fmt="{:+.2f}", vmax=None):
-    """Annotated diverging heatmap: orange = pushes toward fail, blue = toward healthy, numbers in ink."""
-    v = vmax or float(np.nanmax(np.abs(m.to_numpy())))
-    ax.imshow(m.to_numpy(), cmap=DIVERGE, vmin=-v, vmax=v, aspect="auto")
-    for i in range(m.shape[0]):
-        for j in range(m.shape[1]):
-            x = m.iat[i, j]
-            ax.text(j, i, fmt.format(x), ha="center", va="center", fontsize=9.5,
-                    color="white" if abs(x) > 0.6 * v else INK)
-    ax.set_xticks(range(m.shape[1]), m.columns, fontsize=9.5, color=INK2)
-    ax.set_yticks(range(m.shape[0]), m.index, fontsize=9.5, color=INK2)
-    ax.xaxis.tick_top()
-    ax.tick_params(length=0)
-    for s in ax.spines.values():
-        s.set_visible(False)
 
 
 def analyse(d: pd.DataFrame, cfg: dict) -> None:
@@ -126,35 +108,6 @@ def analyse(d: pd.DataFrame, cfg: dict) -> None:
                        "share_of_missed": (d.loc[d["group"] == "missed", attrs] > ACTIVE).mean().to_numpy()})
     r1 = r1.sort_values("share_of_failing_drives", ascending=False)
     r1.round(3).to_csv(rep / f"shap_reach_strength_{MODEL}.csv", index=False)
-    # On MB1 SMART 183, 5 and 180 act on exactly the same drives (one bad-block event moves all three), so the
-    # chart shows them as one point: the sum of their pushes (SHAP is additive).
-    fam = [a for a in ("smart_183", "smart_5", "smart_180") if a in attrs]
-    sig = fail[fam].sum(axis=1)
-    pts = [("Bad-block signal\n(SMART 183 + 5 + 180)", float((sig > ACTIVE).mean()), float(sig[sig > ACTIVE].median()))]
-    pts += [(r["factor"], r["share_of_failing_drives"], r["median_push_when_acting"]) for _, r in r1.iterrows()
-            if r["share_of_failing_drives"] > 0.02 and not any(r["factor"].endswith(f"({a.split('_')[1]})") for a in fam)]
-    offset = {"Data written (241)": (0, 14), "Wear-range delta (177)": (0, -16), "Power-on hours (9)": (10, 0)}
-    fig, ax = plt.subplots(figsize=(10, 6))
-    fig.subplots_adjust(left=0.09, right=0.97, top=0.88, bottom=0.12)
-    for lab, x, y in pts:
-        big = lab.startswith("Bad-block")
-        ax.scatter(x, y, s=110 if big else 80, color=BLUE if big else NEUTRAL_MARK, edgecolor="white",
-                   linewidth=1.5, zorder=3)
-        dx, dy = offset.get(lab, (10, 0))
-        ax.annotate(f"{lab}: {x:.0%} of drives, push {y:+.2f}" if big else lab, (x, y), xytext=(dx, dy),
-                    textcoords="offset points", va="center", ha="left" if dx else "center", fontsize=9.5,
-                    color=INK if big else INK2, fontweight="semibold" if big else "normal")
-    ax.set_xlim(0, 0.6)
-    ax.set_ylim(0, max(p[2] for p in pts) * 1.15)
-    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
-    ax.set_xlabel(f"Share of the {len(fail)} failing drives it acts on (pushes the score up by more than {ACTIVE})",
-                  fontsize=10, color=INK2)
-    ax.set_ylabel("Typical push when it acts (median SHAP value)", fontsize=10, color=INK2)
-    ax.grid(color="#e1e0d9", lw=0.8)
-    ax.set_axisbelow(True)
-    style(ax)
-    finish(fig, f"SHAP on {MODEL} failing drives: one decisive signal (bad blocks) vs several weak ones", "",
-           fig_dir / f"shap_reach_strength_{MODEL}.png")
 
     # 2 outcomes: mean push per factor in each outcome group, plus the score
     top_f = r1["factor"].head(8).tolist()
@@ -164,22 +117,12 @@ def analyse(d: pd.DataFrame, cfg: dict) -> None:
                       for g in GROUPS}, index=top_f)
     m.loc["Fail score (model output)"] = [d.loc[d["group"] == g, "score"].mean() for g in GROUPS]
     m.round(4).to_csv(rep / f"shap_outcomes_{MODEL}.csv")
-    fig, ax = plt.subplots(figsize=(11, 6.2))
-    fig.subplots_adjust(left=0.27, right=0.98, top=0.80, bottom=0.04)
-    table_heatmap(ax, m.iloc[:-1])
-    ax.set_ylim(len(m) - 0.5, -0.5)
-    for j, v in enumerate(m.iloc[-1]):                       # score row: plain numbers, not coloured
-        ax.text(j, len(m) - 1, f"{v:.2f}", ha="center", va="center", fontsize=10, fontweight="semibold", color=INK)
-    ax.set_yticks(range(len(m)), m.index, fontsize=9.5, color=INK2)
-    ax.axhline(len(m) - 1.5, color=AXIS, lw=1)
-    finish(fig, f"SHAP by model outcome for {MODEL}: mean push of each factor (orange = toward fail, blue = toward healthy)",
-           "", fig_dir / f"shap_outcomes_{MODEL}.png")
 
     # the false alarms one by one (no drive IDs in the committed table)
     fa = d[d["group"] == "false alarm"].copy()
     if len(fa):
         ranked = [s.sort_values(ascending=False) for _, s in fa[attrs].iterrows()]
-        out = fa[["month", "score", "threshold"] + [c for c in fa.columns if c.startswith("reading_")]].copy()
+        out = fa[["month", "score", "threshold"] + [c for c in ("reading_183", "reading_5", "reading_180") if c in fa]].copy()
         for k in range(3):
             out[f"factor_{k + 1}"] = [name(s.index[k].split("_")[1]) for s in ranked]
             out[f"push_{k + 1}"] = [s.iloc[k] for s in ranked]
@@ -211,11 +154,6 @@ def analyse(d: pd.DataFrame, cfg: dict) -> None:
     s = pd.DataFrame({f"{mo} model\n(caught {int((caught['month'] == mo).sum())})":
                       [caught.loc[caught["month"] == mo, col[f]].mean() for f in top_f] for mo in months}, index=top_f)
     s.round(4).to_csv(rep / f"shap_stability_{MODEL}.csv")
-    fig, ax = plt.subplots(figsize=(8.5, 5.6))
-    fig.subplots_adjust(left=0.36, right=0.98, top=0.80, bottom=0.03)
-    table_heatmap(ax, s, vmax=float(np.abs(m.iloc[:-1].to_numpy()).max()))
-    finish(fig, f"SHAP stability for {MODEL}: why caught drives were caught, per monthly model", "",
-           fig_dir / f"shap_stability_{MODEL}.png")
 
     print(r1.head(8).round(3).to_string(index=False))
     print(m.round(3).to_string())

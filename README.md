@@ -70,11 +70,13 @@ SHAP results are shown in the standard figures of Lundberg et al., *From local e
 
 <p align="center"><img src="reports/week3/figures/shap_summary_MB1.png" alt="SHAP summary for MB1: bar chart of mean absolute SHAP on failing drives (runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, then wear-range delta, data written, power-on hours) next to a beeswarm where drives with high bad-block and reallocated-sector readings are pushed +0.2 to +0.3 toward failure" width="100%" /></p>
 
-**Dependence — where each factor's risk jumps** (reading on the x-axis, its SHAP value on the y-axis, colour = the factor it interacts with most):
+**Dependence — how a factor's reading changes its push on the score** (one dot per drive-day; the black bar is the median):
 
-<p align="center"><img src="reports/week3/figures/shap_dependence_MB1.png" alt="SHAP dependence plots: runtime bad blocks and reallocated sectors push about -0.01 at a reading of 0 and +0.2 to +0.3 at a reading of 2; unused reserved blocks push +0.15 to +0.22 only for drives that also have reallocated sectors" width="100%" /></p>
+<p align="center"><img src="reports/week3/figures/shap_dependence_MB1.png" alt="SHAP dependence for MB1: drives with 0 bad blocks get a push of -0.02, drives with 2 or more bad blocks +0.50; the spare-block count pushes -0.01 on drives with no remapped blocks and +0.19 on drives that already have remapped blocks" width="100%" /></p>
 
-The risk is a step, not a slope: a drive with **0** runtime bad blocks or reallocated sectors is pushed slightly toward healthy (−0.01); at **2** it is pushed +0.2 to +0.3. Spare-block use (SMART 180) only raises the score on drives that also have reallocated sectors (purple dots) — the model has learned that these counters move together when NAND blocks fail.
+- **Bad blocks.** When a NAND block wears out, the controller retires it (SMART 183, runtime bad blocks) and remaps its data to a spare block (SMART 5, reallocated sectors). On MB1 these two counters are identical in every row, so they are one signal; their SHAP values are added (SHAP is additive). The risk is a switch, not a slope: 0 bad blocks → −0.02, 2 or more → **+0.50**. The first bad blocks matter, not how many.
+- **Spare blocks left (SMART 180)** start at about 6,600 per drive and go down as spares are used. On their own they say nothing (−0.01); on drives that are already remapping blocks they push **+0.19** — the model learned that these counters move together when NAND wears out.
+- The standard form of this figure (Lundberg et al. Fig. 4B) is one scatter per factor, reading vs SHAP value, coloured by a second factor. Here the readings split cleanly into groups, so the same information is shown as groups on one shared axis.
 
 **Clustering — groups of failing drives that fail for the same reason** (one column per failing drive, ordered by hierarchical clustering of their SHAP values; the line on top is the fail score):
 

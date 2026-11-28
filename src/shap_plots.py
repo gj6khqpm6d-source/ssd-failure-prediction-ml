@@ -164,7 +164,9 @@ def plot_k(cfg, model=MODEL):
     rnd = r[r["method"] == "Random features"].sort_values("k")
     k_all = int(r["k"].max())
     all_val = float(four.loc[four["k"] == k_all, "pr_auc"].iloc[0])
-    BLUE_BAND, GREY = "#cde2fb", "#b9b8b1"
+    COLORS = {"Pearson only": "#eb6834", "Spearman only": "#1baf7a", "RF importance only": "#eda100",
+              "XGBoost gain only": "#e87ba4"}
+    RANDOM = "#9b9a94"
 
     fig, ax = plt.subplots(figsize=(10, 6.0))
     fig.subplots_adjust(left=0.08, right=0.97, top=0.74, bottom=0.12)
@@ -173,28 +175,24 @@ def plot_k(cfg, model=MODEL):
     ax.set_xlim(4.3, k_all * 1.12)
     ax.set_ylim(0, 0.08)
 
-    # month-to-month range of the four votes: shows how big the noise is
-    ax.fill_between(four["k"], four["pr_auc_min"], four["pr_auc_max"], color=BLUE_BAND, alpha=0.7, lw=0, zorder=1)
     for name in singles:
         d = r[r["method"] == name].sort_values("k")
-        ax.plot(d["k"], d["pr_auc"], color=GREY, lw=1.3, zorder=2, solid_capstyle="round")
-    ax.plot(rnd["k"], rnd["pr_auc"], color="#8f8e88", lw=1.5, ls=(0, (4, 3)), zorder=2)
+        ax.plot(d["k"], d["pr_auc"], color=COLORS[name], lw=1.6, marker="o", ms=3.5, zorder=2,
+                solid_capstyle="round")
+    ax.plot(rnd["k"], rnd["pr_auc"], color=RANDOM, lw=1.6, marker="o", ms=3.5, zorder=2)
     ax.axhline(all_val, color=INK2, lw=1.0, ls=(0, (1, 2)), zorder=2)
     ax.plot(four["k"], four["pr_auc"], color=BLUE, lw=3, zorder=4, solid_capstyle="round", solid_joinstyle="round")
     ax.scatter(four["k"], four["pr_auc"], s=30, color=BLUE, edgecolor="white", linewidth=1.5, zorder=5)
 
     # one-row legend above the plot (all lines meet at the right edge, so end labels would collide)
     from matplotlib.lines import Line2D
-    from matplotlib.patches import Patch
-    handles = [Line2D([], [], color=BLUE, lw=3, marker="o", ms=5, mec="white"),
-               Patch(facecolor=BLUE_BAND, edgecolor="none"),
-               Line2D([], [], color=GREY, lw=1.3),
-               Line2D([], [], color="#8f8e88", lw=1.5, ls=(0, (4, 3))),
-               Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2)))]
-    names = ["Four votes combined", "its range over the 3 test months", "Each single vote",
-             "Random features", f"All {k_all} features ({all_val:.3f})"]
-    fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.065, 0.80), ncol=5, frameon=False,
-               fontsize=9, handlelength=2.0, columnspacing=1.3, labelcolor=INK2)
+    handles = ([Line2D([], [], color=BLUE, lw=3, marker="o", ms=5, mec="white")]
+               + [Line2D([], [], color=COLORS[n], lw=1.6, marker="o", ms=3.5) for n in singles]
+               + [Line2D([], [], color=RANDOM, lw=1.6, marker="o", ms=3.5),
+                  Line2D([], [], color=INK2, lw=1.0, ls=(0, (1, 2)))])
+    names = ["Four votes combined"] + singles + ["Random features", f"All {k_all} features ({all_val:.3f})"]
+    fig.legend(handles, names, loc="upper left", bbox_to_anchor=(0.065, 0.80), ncol=7, frameon=False,
+               fontsize=8.8, handlelength=1.8, columnspacing=1.1, labelcolor=INK2)
 
     # the two points the question is about
     for k, txt, dy in [(30, "k = 30 (fixed in advance)\n0.063", -0.019), (45, "k = 45\n0.066", 0.009)]:
@@ -215,8 +213,8 @@ def plot_k(cfg, model=MODEL):
     finish(fig, "Feature selection: combining the four votes ranks failing drives best at 30–45 features",
            f"{model}, Random Forest retrained for Sep, Oct and Nov 2019 on the top k features of each ranking. "
            "The four votes beat every single vote at\n10, 30 and 45 features and tie at 15–20; from 60 features up all "
-           "methods converge. k = 45 is only 0.003 above k = 30 — well inside the\nmonth-to-month range (blue band) — "
-           "so k = 30, fixed before the test months were scored, is kept.",
+           "methods converge. k = 45 is only 0.003 above k = 30 — well inside the\nmonth-to-month range (0.058–0.074 at "
+           "k = 30) — so k = 30, fixed before the test months were scored, is kept.",
            rep / "figures" / f"wefr_k_{model}.png")
 
 

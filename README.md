@@ -14,7 +14,7 @@ A leak-free reproduction of Alibaba's DSN'21 study on 273M daily SMART records, 
 |:---:|:---:|:---:|:---:|
 | PR-AUC gain from combining the<br />four votes vs any single vote | gain vs 30 random features<br />(95% intervals above zero) | SHAP factor score on caught failing<br />drives; ~0 on missed and healthy | real warning time from SMART,<br />not the 30 days the label suggests |
 
-<img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC against the number of features kept (5 to 111); the four votes combined (blue, with its month-to-month range) beat every single vote at 10, 30 and 45 features, tie at 15 to 20, and all methods converge from 60 features at the all-features level 0.062" width="860" />
+<img src="reports/week2/figures/wefr_k_MB1.png" alt="Feature-selection comparison on MB1: PR-AUC against the number of features kept (5 to 111); the four votes combined (bold blue) beat every single vote (Pearson, Spearman, RF importance, XGBoost gain) and random features at 10, 30 and 45 features, tie at 15 to 20, and all methods converge from 60 features at the all-features level 0.062" width="860" />
 
 <img src="reports/week3/figures/shap_bar_MB1.png" alt="SHAP factor scores on 222 failing MB1 drives in Nov 2019: runtime bad blocks 0.09, reallocated sectors 0.08, unused reserved blocks 0.07, wear-range delta 0.03, data written 0.03, power-on hours 0.02, others 0.01 or less" width="860" />
 [What this project adds](#what-this-project-adds) · [Reproduction results](#reproduction-results) · [Technical readout](reports/readout.md) · [Explained for engineers (PDF)](reports/explain_to_engineers.pdf) · [Quick start](#quick-start)
